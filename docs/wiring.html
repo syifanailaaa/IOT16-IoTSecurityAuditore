@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wiring Security Auditore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Lembar rakit: tampak atas breadboard, lubang demi lubang, kabel bernomor urut pasang. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ecf6);--mut:light-dark(#566074,#9aa4ba);
+--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d4dbef,#27304a);--cob:#1240e0;
+--board:light-dark(#f3f2ec,#1b2030);--hole:light-dark(#b4b2a7,#4a5168);--chan:light-dark(#e1dfd4,#11151f);
+--pwr:#e03131;--gnd:light-dark(#1b1b1b,#d3d9e6);--in:#e2ad00;--out:#1f9d45;--i2c:#1d63e0;
+--wout:light-dark(#ffffff,#0a0d18);--railb:#3d74d9;--warn:#d9480f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;margin-top:28px}
+.strip{background:var(--cob);color:#fff;padding:28px max(5vw,16px) 24px}
+.strip p{margin:8px 0 0;max-width:72ch;color:#dfe6ff}
+.nav{display:flex;gap:8px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-weight:600;font-size:14px}
+.nav a:hover,.nav a:focus-visible{border-color:var(--cob);outline:none}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+.lead{max-width:72ch;color:var(--mut)}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;margin:14px 0 0;padding:0;list-style:none;font-size:14px}
+.legend li{display:flex;align-items:center;gap:8px}
+.sw{width:26px;height:6px;border-radius:3px;display:inline-block;outline:2px solid var(--wout)}
+.call{border-left:4px solid var(--warn);background:var(--zone);padding:14px 16px;border-radius:6px;margin:18px 0;max-width:84ch}
+.call b{color:var(--warn)}
+.rules{max-width:84ch;padding-left:22px}.rules li{margin:6px 0}
+figure{margin:18px 0 0}figcaption{color:var(--mut);font-size:14px;margin-top:8px;max-width:84ch}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.scroll svg{display:block;width:100%;min-width:900px;height:auto}
+.pin svg{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:10px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:13px}
+td code,li code,p code,figcaption code{font:600 13.5px/1 "Space Grotesk",monospace;background:var(--zone);padding:2px 6px;border-radius:4px;white-space:nowrap}
+.zone td code,.zone li code,.zone p code,.zone figcaption code{background:var(--bg)}
+.num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 12px "Space Grotesk",sans-serif}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;outline:1.5px solid var(--wout)}
+.map{overflow-x:auto}.map table{min-width:640px}.map td,.map th{text-align:center;padding:6px 4px}
+.map .u{font-weight:700;color:var(--cob)}
+.steps{list-style:none;padding:0;margin:10px 0 0}
+.steps li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--cob)}
+.steps label{cursor:pointer}
+.steps input:checked+label{color:var(--mut);text-decoration:line-through}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:16px}
+.fact{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.fact b{display:block;font:700 26px/1.1 "Space Grotesk",sans-serif}
+.fact span{color:var(--mut);font-size:14px}
+.bb{fill:var(--board);stroke:var(--line)}.ch{fill:var(--chan)}.h{fill:var(--hole)}
+.t{fill:var(--ink);font:11px Inter,sans-serif}.tm{fill:var(--mut);font:9.5px Inter,sans-serif}
+.tb{fill:var(--ink);font:600 12px "Space Grotesk",sans-serif}
+.tw{fill:#fff;font:600 9px Inter,sans-serif}
+.lead-l{stroke:#8c8c8c;stroke-width:1.6}
+.r220{fill:#d8bf93;stroke:#9c7f4f}.r10k{fill:#8fb7e8;stroke:#4c78ad}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="strip">
+  <h1>Panduan wiring IoT Security Auditore</h1>
+  <p>Kelompok 16 · satu ESP32 dan semua komponennya di satu breadboard 830. Kabel bernomor sesuai urutan pasang dan tidak saling bersilangan. Pin sesuai firmware, komponen sesuai BOM.</p>
+</header>
+
+<nav class="nav" aria-label="Bagian">
+  <a href="#konsep">Konsep</a><a href="#esp1">ESP32 #1 Auditor</a><a href="#esp2">ESP32 #2 Target</a><a href="#tes">Tes hardware</a><a href="#masalah">Troubleshooting</a>
+</nav>
+
+<section class="band" id="konsep">
+  <h2>Konsep tata letak</h2>
+  <p class="lead">ESP32 ditancap di ujung kiri breadboard (baris 1–15), USB menghadap keluar ke kiri, antena ke kanan, tulisan chip menghadap atas. Board ESP32 lebar, jadi hanya satu sisi pin yang menyisakan 1 lubang bebas per pin. Karena itu pin di firmware dipilih dari sisi yang bebas itu.</p>
+  <ol class="rules">
+    <li><b>Kabel sinyal</b> semuanya keluar dari satu sisi breadboard; <b>kabel daya/GND komponen</b> di sisi sebaliknya. Dua kelompok kabel ini tidak pernah bertemu.</li>
+    <li>Urutan pin ESP32 = urutan komponen. Pin terdekat masuk ke komponen terdekat, sehingga kabel bertingkat (pendek di dalam, panjang di luar).</li>
+    <li>Pasang kabel sinyal mulai nomor <span class="num">1</span> (paling pendek) sampai nomor terakhir (paling panjang).</li>
+  </ol>
+  <ul class="legend" aria-label="Warna kabel">
+    <li><span class="sw" style="background:var(--pwr)"></span>Merah = 3V3</li>
+    <li><span class="sw" style="background:var(--gnd)"></span>Hitam = GND (abu terang di mode gelap)</li>
+    <li><span class="sw" style="background:var(--in)"></span>Kuning = input</li>
+    <li><span class="sw" style="background:var(--out)"></span>Hijau = output</li>
+    <li><span class="sw" style="background:var(--i2c)"></span>Biru = I2C</li>
+  </ul>
+  <div class="facts">
+    <div class="fact"><b>20 + 17</b><span>kabel M-M untuk ESP32 #1 + #2 (stok 40)</span></div>
+    <div class="fact"><b>0</b><span>kabel M-F; ESP32 langsung di breadboard</span></div>
+    <div class="fact"><b>e12</b><span>notasi lubang: kolom e, baris 12</span></div>
+    <div class="fact"><b>A+:16</b><span>lubang rail A+ di baris 16</span></div>
+  </div>
+  <div class="call"><b>VIN = 5V, jangan pernah dipakai.</b> Cocokkan label tercetak di board sebelum menancap. Jika garis rail breadboard terputus di tengah, sambung kedua potongan rail di <b>sisi daya</b> (ESP32 #1: rail A, ESP32 #2: rail J) dengan 1 jumper per rail.</div>
+</section>
+
+<section class="band zone" id="esp1">
+  <h2>ESP32 #1 — Auditor</h2>
+  <p class="lead">Perakit: zhafarrel (ESP32, daya, tombol) dan syifanailaaa (OLED, LED, buzzer). Catu daya: power bank ke USB. Pin dipakai dari baris kanan board (sisi 3V3); sinyal lewat sisi bawah, daya komponen lewat rail A di atas.</p>
+  <figure>
+    <div class="scroll"><svg id="bb1" role="img" aria-label="Tampak atas breadboard ESP32 #1: ESP32 di baris 1 sampai 15, kabel sinyal bernomor 1 sampai 8 keluar dari lubang j menuju tombol MODE, OLED, tiga LED, buzzer, dan tombol START."></svg></div>
+    <figcaption>Kabel sinyal digambar lewat bawah breadboard agar urutannya jelas; di papan asli kabel melengkung di atas rail J. Resistor cokelat = 220Ω. Tanda + = kaki panjang LED / kaki + buzzer.</figcaption>
+  </figure>
+
+  <h3>Lubang bebas di sisi ESP32</h3>
+  <div class="map"><table><thead><tr><th>Lubang</th><th>j1</th><th>j2</th><th>j3</th><th>j4</th><th>j5</th><th>j6</th><th>j7</th><th>j8</th><th>j9</th><th>j10</th><th>j11</th><th>j12</th><th>j13</th><th>j14</th><th>j15</th></tr></thead>
+  <tbody><tr><th>Pin</th><td class="u">3V3</td><td class="u">GND</td><td>D15</td><td>D2</td><td class="u">D4</td><td class="u">RX2</td><td class="u">TX2</td><td>D5</td><td class="u">D18</td><td class="u">D19</td><td class="u">D21</td><td>RX0</td><td>TX0</td><td class="u">D22</td><td class="u">D23</td></tr></tbody></table></div>
+
+  <div class="grid">
+    <div>
+      <h3>Pin ESP32 yang dipakai</h3>
+      <figure class="pin"><svg id="pin1" role="img" aria-label="Pinout DOIT 30-pin ESP32 #1, semua pin terpakai di baris kanan: D23, D22, D21, D19, D18, TX2, RX2, D4, GND, 3V3."></svg>
+      <figcaption>Posisi tegak (antena atas). Di breadboard board diputar: USB ke kiri, baris kanan jadi di sisi kolom j.</figcaption></figure>
+    </div>
+    <div>
+      <h3>Urutan merakit</h3>
+      <ol class="steps">
+        <li><input type="checkbox" id="s1a"><label for="s1a">Tancap ESP32: baris kiri board di kolom <code>a</code>, baris kanan di kolom <code>i</code>, baris 1–15. Pastikan <code>j1</code> = 3V3.</label></li>
+        <li><input type="checkbox" id="s1b"><label for="s1b">Tancap tombol, OLED (berdiri tegak), 3 resistor + 3 LED, dan buzzer sesuai tabel.</label></li>
+        <li><input type="checkbox" id="s1c"><label for="s1c">Pasang 8 jumper dari lubang <code>a</code> ke rail A (tabel jumper daya).</label></li>
+        <li><input type="checkbox" id="s1d"><label for="s1d">Pasang kabel daya P1–P4: <code>j1</code>→J+, <code>j2</code>→J−, lalu jembatan rail di baris 16 dan 17.</label></li>
+        <li><input type="checkbox" id="s1e"><label for="s1e">Pasang kabel sinyal urut nomor 1 sampai 8, dari yang paling pendek.</label></li>
+        <li><input type="checkbox" id="s1f"><label for="s1f">Cek tidak ada kabel merah yang menyentuh rail −, colok USB, upload sketch tes.</label></li>
+      </ol>
+    </div>
+  </div>
+
+  <h3>Penempatan komponen</h3>
+  <table class="stack"><thead><tr><th>Komponen</th><th>Lubang</th><th>Catatan</th></tr></thead><tbody>
+    <tr><td>Tombol MODE</td><td><code>e18</code> <code>f18</code> <code>e20</code> <code>f20</code></td><td>Menyeberangi celah tengah</td></tr>
+    <tr><td>OLED SSD1306</td><td><code>c23</code> VCC · <code>c24</code> GND · <code>c25</code> SCL · <code>c26</code> SDA</td><td>Berdiri tegak</td></tr>
+    <tr><td>Resistor 220Ω + LED hijau</td><td>R <code>f29</code>–<code>d29</code> · LED + <code>c29</code>, − <code>c30</code></td><td>Resistor menyeberangi celah</td></tr>
+    <tr><td>Resistor 220Ω + LED kuning</td><td>R <code>f33</code>–<code>d33</code> · LED + <code>c33</code>, − <code>c34</code></td><td></td></tr>
+    <tr><td>Resistor 220Ω + LED merah</td><td>R <code>f37</code>–<code>d37</code> · LED + <code>c37</code>, − <code>c38</code></td><td></td></tr>
+    <tr><td>Buzzer aktif polos</td><td>+ <code>f41</code> · − <code>e41</code></td><td>Kaki menyeberangi celah</td></tr>
+    <tr><td>Tombol START</td><td><code>e45</code> <code>f45</code> <code>e47</code> <code>f47</code></td><td>Menyeberangi celah tengah</td></tr>
+  </tbody></table>
+
+  <h3>Kabel sinyal (sisi bawah)</h3>
+  <table class="stack"><thead><tr><th>No</th><th>Dari</th><th>Ke</th><th>Pin</th><th>Fungsi</th></tr></thead><tbody>
+    <tr><td><span class="num">1</span></td><td><code>j15</code></td><td><code>j20</code></td><td><span class="dot" style="background:var(--in)"></span>D23</td><td>Tombol MODE</td></tr>
+    <tr><td><span class="num">2</span></td><td><code>j14</code></td><td><code>e25</code></td><td><span class="dot" style="background:var(--i2c)"></span>D22</td><td>OLED SCL</td></tr>
+    <tr><td><span class="num">3</span></td><td><code>j11</code></td><td><code>e26</code></td><td><span class="dot" style="background:var(--i2c)"></span>D21</td><td>OLED SDA</td></tr>
+    <tr><td><span class="num">4</span></td><td><code>j10</code></td><td><code>j29</code></td><td><span class="dot" style="background:var(--out)"></span>D19</td><td>LED hijau</td></tr>
+    <tr><td><span class="num">5</span></td><td><code>j9</code></td><td><code>j33</code></td><td><span class="dot" style="background:var(--out)"></span>D18</td><td>LED kuning</td></tr>
+    <tr><td><span class="num">6</span></td><td><code>j7</code></td><td><code>j37</code></td><td><span class="dot" style="background:var(--out)"></span>TX2 (GPIO17)</td><td>LED merah</td></tr>
+    <tr><td><span class="num">7</span></td><td><code>j6</code></td><td><code>j41</code></td><td><span class="dot" style="background:var(--out)"></span>RX2 (GPIO16)</td><td>Buzzer</td></tr>
+    <tr><td><span class="num">8</span></td><td><code>j5</code></td><td><code>j47</code></td><td><span class="dot" style="background:var(--in)"></span>D4</td><td>Tombol START + wakeup</td></tr>
+  </tbody></table>
+
+  <h3>Kabel daya dan jumper daya komponen</h3>
+  <table class="stack"><thead><tr><th>Dari</th><th>Ke</th><th>Warna</th><th>Fungsi</th></tr></thead><tbody>
+    <tr><td><code>j1</code> (3V3)</td><td><code>J+:1</code></td><td>merah</td><td>P1 · 3V3 ke rail</td></tr>
+    <tr><td><code>j2</code> (GND)</td><td><code>J−:2</code></td><td>hitam</td><td>P2 · GND ke rail</td></tr>
+    <tr><td><code>J+:16</code></td><td><code>A+:16</code></td><td>merah</td><td>P3 · jembatan rail +</td></tr>
+    <tr><td><code>J−:17</code></td><td><code>A−:17</code></td><td>hitam</td><td>P4 · jembatan rail −</td></tr>
+    <tr><td><code>a18</code></td><td><code>A−</code></td><td>hitam</td><td>Tombol MODE (diagonal <code>e18</code>↔<code>f20</code>)</td></tr>
+    <tr><td><code>a23</code> · <code>a24</code></td><td><code>A+</code> · <code>A−</code></td><td>merah · hitam</td><td>VCC · GND OLED</td></tr>
+    <tr><td><code>a30</code> · <code>a34</code> · <code>a38</code></td><td><code>A−</code></td><td>hitam</td><td>Katoda 3 LED</td></tr>
+    <tr><td><code>a41</code></td><td><code>A−</code></td><td>hitam</td><td>Kaki − buzzer</td></tr>
+    <tr><td><code>a45</code></td><td><code>A−</code></td><td>hitam</td><td>Tombol START (diagonal <code>e45</code>↔<code>f47</code>)</td></tr>
+  </tbody></table>
+  <p class="lead">Kaki diagonal tombol 4 kaki selalu menjadi pasangan saklar, jadi tombol tetap benar walau terpasang terputar.</p>
+</section>
+
+<section class="band" id="esp2">
+  <h2>ESP32 #2 — SmartNode Target</h2>
+  <p class="lead">Perakit: mdaffrzk1. Catu daya: USB laptop. Pin dipakai dari baris kiri board, karena LDR wajib di ADC1 (pin 32–39) agar tetap terbaca saat Wi-Fi aktif. Baris kiri tidak punya 3V3, jadi <b>GPIO13 dijadikan sumber 3,3V sensor</b> (arus total di bawah 10 mA, aman). Sinyal lewat sisi atas, daya komponen lewat rail J di bawah.</p>
+  <figure>
+    <div class="scroll"><svg id="bb2" role="img" aria-label="Tampak atas breadboard ESP32 #2: ESP32 di baris 1 sampai 15, kabel sinyal bernomor 1 sampai 5 keluar dari lubang a menuju saklar, LDR, SW-420, LED merah, dan LED hijau."></svg></div>
+    <figcaption>Kabel sinyal digambar lewat atas breadboard. Resistor cokelat = 220Ω, biru = 10kΩ. Lubang <code>a1</code> (VIN) dibiarkan kosong.</figcaption>
+  </figure>
+
+  <h3>Lubang bebas di sisi ESP32</h3>
+  <div class="map"><table><thead><tr><th>Lubang</th><th>a1</th><th>a2</th><th>a3</th><th>a4</th><th>a5</th><th>a6</th><th>a7</th><th>a8</th><th>a9</th><th>a10</th><th>a11</th><th>a12</th><th>a13</th><th>a14</th><th>a15</th></tr></thead>
+  <tbody><tr><th>Pin</th><td style="color:var(--warn);font-weight:700">VIN</td><td class="u">GND</td><td class="u">D13</td><td>D12</td><td>D14</td><td>D27</td><td class="u">D26</td><td class="u">D25</td><td>D33</td><td class="u">D32</td><td class="u">D35</td><td class="u">D34</td><td>VN</td><td>VP</td><td>EN</td></tr></tbody></table></div>
+
+  <div class="grid">
+    <div>
+      <h3>Pin ESP32 yang dipakai</h3>
+      <figure class="pin"><svg id="pin2" role="img" aria-label="Pinout DOIT 30-pin ESP32 #2, semua pin terpakai di baris kiri: D34, D35, D32, D25, D26, D13, GND."></svg>
+      <figcaption>Posisi tegak (antena atas). Di breadboard board diputar: USB ke kiri, baris kiri jadi di sisi kolom a.</figcaption></figure>
+    </div>
+    <div>
+      <h3>Urutan merakit</h3>
+      <ol class="steps">
+        <li><input type="checkbox" id="s2a"><label for="s2a">Tancap ESP32: baris kiri board di kolom <code>b</code>, baris kanan di kolom <code>j</code>, baris 1–15. Pastikan <code>a2</code> = GND dan <code>a3</code> = D13.</label></li>
+        <li><input type="checkbox" id="s2b"><label for="s2b">Tancap saklar, 2 resistor 10kΩ, LDR, SW-420 (berdiri tegak), 2 resistor 220Ω, dan 2 LED.</label></li>
+        <li><input type="checkbox" id="s2c"><label for="s2c">Pasang 8 jumper ke rail J (tabel jumper daya).</label></li>
+        <li><input type="checkbox" id="s2d"><label for="s2d">Pasang kabel daya P1–P4: <code>a2</code>→A−, <code>a3</code>→A+, jembatan rail di baris 16 dan 17.</label></li>
+        <li><input type="checkbox" id="s2e"><label for="s2e">Pasang kabel sinyal urut nomor 1 sampai 5.</label></li>
+        <li><input type="checkbox" id="s2f"><label for="s2f">Pastikan <code>a1</code> (VIN) kosong, colok USB laptop, upload sketch tes.</label></li>
+      </ol>
+    </div>
+  </div>
+
+  <h3>Penempatan komponen</h3>
+  <table class="stack"><thead><tr><th>Komponen</th><th>Lubang</th><th>Catatan</th></tr></thead><tbody>
+    <tr><td>Slide switch SPDT</td><td><code>c18</code> · <code>c19</code> tengah · <code>c20</code></td><td><code>c20</code> tidak disambung</td></tr>
+    <tr><td>Resistor 10kΩ pull-up</td><td><code>e19</code>–<code>g19</code></td><td>Menyeberangi celah</td></tr>
+    <tr><td>LDR polos</td><td><code>e24</code>–<code>f24</code></td><td>Menyeberangi celah, tanpa polaritas</td></tr>
+    <tr><td>Resistor 10kΩ divider</td><td><code>c24</code>–<code>c27</code></td><td></td></tr>
+    <tr><td>SW-420</td><td><code>b31</code> VCC · <code>b32</code> GND · <code>b33</code> DO</td><td>Berdiri tegak; cocokkan label modul</td></tr>
+    <tr><td>Resistor 220Ω + LED merah</td><td>R <code>e37</code>–<code>g37</code> · LED + <code>h37</code>, − <code>h38</code></td><td>Mode Rentan</td></tr>
+    <tr><td>Resistor 220Ω + LED hijau</td><td>R <code>e42</code>–<code>g42</code> · LED + <code>h42</code>, − <code>h43</code></td><td>Mode Aman</td></tr>
+  </tbody></table>
+
+  <h3>Kabel sinyal (sisi atas)</h3>
+  <table class="stack"><thead><tr><th>No</th><th>Dari</th><th>Ke</th><th>Pin</th><th>Fungsi</th></tr></thead><tbody>
+    <tr><td><span class="num">1</span></td><td><code>a12</code></td><td><code>a19</code></td><td><span class="dot" style="background:var(--in)"></span>D34</td><td>Saklar mode (LOW = Rentan)</td></tr>
+    <tr><td><span class="num">2</span></td><td><code>a11</code></td><td><code>a24</code></td><td><span class="dot" style="background:var(--in)"></span>D35</td><td>LDR (ADC1)</td></tr>
+    <tr><td><span class="num">3</span></td><td><code>a10</code></td><td><code>a33</code></td><td><span class="dot" style="background:var(--in)"></span>D32</td><td>DO SW-420</td></tr>
+    <tr><td><span class="num">4</span></td><td><code>a8</code></td><td><code>a37</code></td><td><span class="dot" style="background:var(--out)"></span>D25</td><td>LED merah</td></tr>
+    <tr><td><span class="num">5</span></td><td><code>a7</code></td><td><code>a42</code></td><td><span class="dot" style="background:var(--out)"></span>D26</td><td>LED hijau</td></tr>
+  </tbody></table>
+
+  <h3>Kabel daya dan jumper daya komponen</h3>
+  <table class="stack"><thead><tr><th>Dari</th><th>Ke</th><th>Warna</th><th>Fungsi</th></tr></thead><tbody>
+    <tr><td><code>a2</code> (GND)</td><td><code>A−:2</code></td><td>hitam</td><td>P1 · GND ke rail</td></tr>
+    <tr><td><code>a3</code> (D13)</td><td><code>A+:3</code></td><td>merah</td><td>P2 · sumber 3,3V sensor</td></tr>
+    <tr><td><code>A+:16</code></td><td><code>J+:16</code></td><td>merah</td><td>P3 · jembatan rail +</td></tr>
+    <tr><td><code>A−:17</code></td><td><code>J−:17</code></td><td>hitam</td><td>P4 · jembatan rail −</td></tr>
+    <tr><td><code>e18</code></td><td><code>J−</code></td><td>hitam</td><td>Kaki saklar ke GND</td></tr>
+    <tr><td><code>j19</code></td><td><code>J+</code></td><td>merah</td><td>Pull-up 10kΩ</td></tr>
+    <tr><td><code>j24</code></td><td><code>J+</code></td><td>merah</td><td>LDR ke 3,3V</td></tr>
+    <tr><td><code>e27</code></td><td><code>J−</code></td><td>hitam</td><td>Resistor LDR ke GND</td></tr>
+    <tr><td><code>e31</code> · <code>e32</code></td><td><code>J+</code> · <code>J−</code></td><td>merah · hitam</td><td>VCC · GND SW-420</td></tr>
+    <tr><td><code>j38</code> · <code>j43</code></td><td><code>J−</code></td><td>hitam</td><td>Katoda 2 LED</td></tr>
+  </tbody></table>
+</section>
+
+<section class="band zone" id="tes">
+  <h2>Tes hardware sebelum firmware utama</h2>
+  <p class="lead">Sketch ada di folder <code>hardware_test/</code>. PlatformIO: buka folder <code>hardware_test/auditor</code> atau <code>hardware_test/target</code> lalu Upload. Arduino IDE: buka file <code>.ino</code>-nya; partisi Default cukup. Serial Monitor 115200.</p>
+  <div class="grid">
+    <div>
+      <h3>ESP32 #1 — harus terlihat</h3>
+      <ol class="steps">
+        <li><input type="checkbox" id="t1a"><label for="t1a">Serial: <code>[I2C] Perangkat di 0x3C</code> dan <code>[OLED] OK</code>; OLED menampilkan teks.</label></li>
+        <li><input type="checkbox" id="t1b"><label for="t1b">LED hijau, kuning, merah menyala bergantian.</label></li>
+        <li><input type="checkbox" id="t1c"><label for="t1c">Buzzer berbunyi 2 kali.</label></li>
+        <li><input type="checkbox" id="t1d"><label for="t1d">Tekan START: LED hijau + beep. Tekan MODE: LED kuning + beep.</label></li>
+      </ol>
+    </div>
+    <div>
+      <h3>ESP32 #2 — harus terlihat</h3>
+      <ol class="steps">
+        <li><input type="checkbox" id="t2a"><label for="t2a">LED merah lalu hijau menyala saat boot.</label></li>
+        <li><input type="checkbox" id="t2b"><label for="t2b">Geser saklar: Serial berganti <code>RENTAN</code>/<code>AMAN</code>, LED ikut berganti.</label></li>
+        <li><input type="checkbox" id="t2c"><label for="t2c">Tutup LDR dengan jari: nilai LDR turun jauh.</label></li>
+        <li><input type="checkbox" id="t2d"><label for="t2d">Ketuk SW-420: muncul <code>GETAR!</code> dan kedua LED berkedip.</label></li>
+      </ol>
+    </div>
+  </div>
+  <p class="lead">Arah geser saklar yang berarti Rentan bisa berbeda antar-produk. Lihat Serial: sisi yang menampilkan <code>RENTAN</code> adalah posisi Mode Rentan. Kabel tidak perlu diubah.</p>
+</section>
+
+<section class="band" id="masalah">
+  <h2>Troubleshooting</h2>
+  <table class="stack"><thead><tr><th>Gejala</th><th>Yang dicek</th></tr></thead><tbody>
+    <tr><td>I2C tidak menemukan perangkat</td><td>Urutan pin OLED; kabel 2 (D22) ke <code>e25</code>, kabel 3 (D21) ke <code>e26</code>; <code>a23</code> ke A+, <code>a24</code> ke A−.</td></tr>
+    <tr><td>Semua komponen ESP32 #1 mati</td><td>Kabel <code>j1</code>, <code>j2</code> dan jembatan rail di baris 16–17.</td></tr>
+    <tr><td>Semua sensor ESP32 #2 mati</td><td>Kabel <code>a3</code> (D13) ke A+, jembatan rail, dan sketch/firmware sudah ter-upload (D13 baru menyala setelah program jalan).</td></tr>
+    <tr><td>LED tidak menyala</td><td>Kaki panjang (+) di sisi resistor, kaki pendek ke rail −.</td></tr>
+    <tr><td>Buzzer diam</td><td>Polaritas +/−. Buzzer aktif berbunyi bila diberi 3V3 langsung.</td></tr>
+    <tr><td>Tombol terbaca terus ditekan</td><td>Tombol harus menyeberangi celah tengah; pakai kaki diagonal seperti tabel.</td></tr>
+    <tr><td>Saklar selalu AMAN</td><td>Jumper <code>e18</code> ke J−.</td></tr>
+    <tr><td>LDR selalu 0 atau 4095</td><td><code>j24</code> ke J+, resistor <code>c24</code>–<code>c27</code>, <code>e27</code> ke J−.</td></tr>
+    <tr><td>SW-420 tidak merespons</td><td>Putar potensiometer biru modul sampai LED modul berkedip saat diketuk.</td></tr>
+    <tr><td>Lubang di samping ESP32 sempit</td><td>Lubang bebas mepet dengan badan ESP32; tancapkan kabel sedikit miring keluar.</td></tr>
+    <tr><td>Satu bagian rail tidak bertegangan</td><td>Rail terputus di tengah papan; sambung kedua potongan rail di sisi daya.</td></tr>
+    <tr><td>Power bank mati saat light sleep</td><td>Fitur auto-shutoff power bank; tekan tombol power bank atau pakai USB laptop saat demo.</td></tr>
+  </tbody></table>
+</section>
+
+<script>
+{
+const P=14,X0=84,ROWS=50,COLS='abcdefghij';
+const K={pwr:'var(--pwr)',gnd:'var(--gnd)',in:'var(--in)',out:'var(--out)',i2c:'var(--i2c)',warn:'var(--warn)'};
+const NM={'A-':'A−','A+':'A+','J+':'J+','J-':'J−'};
+const LEFT=['EN','VP','VN','D34','D35','D32','D33','D25','D26','D27','D14','D12','D13','GND','VIN'];
+const RIGHT=['D23','D22','TX0','RX0','D21','D19','D18','D5','TX2','RX2','D4','D2','D15','GND','3V3'];
+
+function geo(top){
+  const g={};
+  g.yAm=top;g.yAp=top+P;g.yNt=top+2*P;g.cA=top+3*P;g.cF=g.cA+6*P;
+  g.yNb=g.cF+5*P;g.yJp=g.cF+6*P;g.yJm=g.yJp+P;
+  g.rx=function(r){return X0+(r-1)*P};
+  g.cy=function(c){const i=COLS.indexOf(c);return i<5?g.cA+i*P:g.cF+(i-5)*P};
+  g.rail={'A-':g.yAm,'A+':g.yAp,'J+':g.yJp,'J-':g.yJm};
+  g.pt=function(id){
+    if(id.indexOf(':')>0){const s=id.split(':');return {x:g.rx(+s[1]),y:g.rail[s[0]]}}
+    return {x:g.rx(+id.slice(1)),y:g.cy(id[0])};
+  };
+  return g;
+}
+function seg(o,d,k,w){
+  o.push('<path d="'+d+'" fill="none" stroke="var(--wout)" stroke-width="'+(w+3)+'" stroke-linecap="round" stroke-linejoin="round"/>');
+  o.push('<path d="'+d+'" fill="none" stroke="'+K[k]+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>');
+}
+function ends(o,a,b,k){o.push('<circle cx="'+a.x+'" cy="'+a.y+'" r="3.3" fill="'+K[k]+'"/><circle cx="'+b.x+'" cy="'+b.y+'" r="3.3" fill="'+K[k]+'"/>')}
+function jump(o,a,b,k){seg(o,'M'+a.x+' '+a.y+' L'+b.x+' '+b.y,k,3.2);ends(o,a,b,k)}
+function route(o,a,b,lv,k,n){
+  seg(o,'M'+a.x+' '+a.y+' V'+lv+' H'+b.x+' V'+b.y,k,3.2);ends(o,a,b,k);
+  const mx=(a.x+b.x)/2;
+  o.push('<circle cx="'+mx+'" cy="'+lv+'" r="7.5" fill="var(--ink)" stroke="var(--wout)" stroke-width="1.5"/><text x="'+mx+'" y="'+(lv+3.6)+'" text-anchor="middle" style="fill:var(--bg);font:700 10px Space Grotesk,sans-serif">'+n+'</text>');
+}
+function resistor(o,a,b,cls){
+  const ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+  const w=Math.min(22,Math.hypot(b.x-a.x,b.y-a.y)-8);
+  o.push('<line class="lead-l" x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"/>');
+  o.push('<g transform="translate('+mx+' '+my+') rotate('+ang+')"><rect class="'+cls+'" x="'+(-w/2)+'" y="-4.5" width="'+w+'" height="9" rx="3.5"/>'+
+    '<rect x="'+(-w/2+4)+'" y="-4.5" width="2" height="9" fill="#5a3b1c"/><rect x="'+(-w/2+8)+'" y="-4.5" width="2" height="9" fill="#5a3b1c"/><rect x="'+(w/2-6)+'" y="-4.5" width="2" height="9" fill="#c9a227"/></g>');
+  o.push('<circle cx="'+a.x+'" cy="'+a.y+'" r="2.4" fill="#8c8c8c"/><circle cx="'+b.x+'" cy="'+b.y+'" r="2.4" fill="#8c8c8c"/>');
+}
+function plus(o,x,y){o.push('<text class="tb" x="'+x+'" y="'+y+'" text-anchor="middle">+</text>')}
+
+function part(o,g,q){
+  if(q.t==='res'){resistor(o,g.pt(q.a),g.pt(q.b),q.c||'r220');return}
+  if(q.t==='led'){
+    const a=g.pt(q.a),b=g.pt(q.b),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    o.push('<line class="lead-l" x1="'+a.x+'" y1="'+a.y+'" x2="'+mx+'" y2="'+my+'"/><line class="lead-l" x1="'+b.x+'" y1="'+b.y+'" x2="'+mx+'" y2="'+my+'"/>');
+    o.push('<circle cx="'+mx+'" cy="'+my+'" r="7" fill="'+q.c+'" stroke="rgba(0,0,0,.35)"/><circle cx="'+(mx-2.2)+'" cy="'+(my-2.5)+'" r="2" fill="rgba(255,255,255,.7)"/>');
+    plus(o,a.x-9,a.y+4);return;
+  }
+  if(q.t==='bz'){
+    const a=g.pt(q.a),b=g.pt(q.b),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    o.push('<circle cx="'+mx+'" cy="'+my+'" r="12" fill="#1a1a1a" stroke="#666"/><circle cx="'+mx+'" cy="'+my+'" r="3" fill="#444"/>');
+    o.push('<circle cx="'+a.x+'" cy="'+a.y+'" r="2.4" fill="#c8cbd3"/><circle cx="'+b.x+'" cy="'+b.y+'" r="2.4" fill="#c8cbd3"/>');
+    plus(o,a.x+10,a.y+4);return;
+  }
+  if(q.t==='btn'){
+    const x1=g.rx(q.r)-7,x2=g.rx(q.r+2)+7,y1=g.cy('e')-7,y2=g.cy('f')+7;
+    o.push('<rect x="'+x1+'" y="'+y1+'" width="'+(x2-x1)+'" height="'+(y2-y1)+'" rx="4" fill="#2b2f3a" stroke="#11141b"/>');
+    o.push('<circle cx="'+((x1+x2)/2)+'" cy="'+((y1+y2)/2)+'" r="9" fill="#5d6373" stroke="#11141b"/>');
+    ['e','f'].forEach(function(c){[q.r,q.r+2].forEach(function(r){o.push('<circle cx="'+g.rx(r)+'" cy="'+g.cy(c)+'" r="2.6" fill="#c8cbd3"/>')})});
+    return;
+  }
+  if(q.t==='sw'){
+    const a=g.pt(q.a),b=g.pt(q.b);
+    o.push('<rect x="'+(a.x-7)+'" y="'+(a.y-8)+'" width="'+(b.x-a.x+14)+'" height="16" rx="3" fill="#3a3f4c" stroke="#11141b"/><rect x="'+(a.x-3)+'" y="'+(a.y-4)+'" width="10" height="8" rx="2" fill="#d0d4dc"/>');
+    return;
+  }
+  if(q.t==='ldr'){
+    const a=g.pt(q.a),b=g.pt(q.b),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    o.push('<line class="lead-l" x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"/>');
+    o.push('<circle cx="'+mx+'" cy="'+my+'" r="9" fill="#f4dcae" stroke="#a8742a"/><polyline points="'+(mx-5)+','+(my-3)+' '+(mx-2)+','+(my+3)+' '+(mx+1)+','+(my-3)+' '+(mx+4)+','+(my+3)+'" fill="none" stroke="#c2501d" stroke-width="1.4"/>');
+    return;
+  }
+  if(q.t==='upr'){ // modul berdiri tegak: dari atas terlihat sebagai batang tipis
+    const r0=q.rows[0],r1=q.rows[q.rows.length-1],y=g.cy(q.col);
+    o.push('<rect x="'+(g.rx(r0)-9)+'" y="'+(y-5)+'" width="'+(g.rx(r1)-g.rx(r0)+18)+'" height="10" rx="2" fill="#1e4fa6" stroke="#12357a"/>');
+    q.rows.forEach(function(r){o.push('<circle cx="'+g.rx(r)+'" cy="'+y+'" r="2.4" fill="#e9c46a"/>')});
+  }
+}
+
+function esp(o,g,e){
+  const yT=g.cy(e.top),yB=g.cy(e.bot),x1=g.rx(1)-10,x2=g.rx(15)+10;
+  o.push('<rect x="'+(x1-26)+'" y="'+((yT+yB)/2-11)+'" width="30" height="22" rx="3" fill="#9aa1ad" stroke="#5d6370"/>');
+  o.push('<text class="tw" x="'+(x1-11)+'" y="'+((yT+yB)/2+3)+'" text-anchor="middle" style="fill:#1f2430">USB</text>');
+  o.push('<rect x="'+x1+'" y="'+(yT-10)+'" width="'+(x2-x1)+'" height="'+(yB-yT+20)+'" rx="6" fill="#1f2430" stroke="#11141b" opacity=".96"/>');
+  o.push('<rect x="'+(g.rx(12)-4)+'" y="'+(yT+30)+'" width="'+(g.rx(15)-g.rx(12)+12)+'" height="'+(yB-yT-60)+'" rx="3" fill="#b9bec9"/>');
+  o.push('<text class="tw" x="'+(g.rx(6.5))+'" y="'+((yT+yB)/2+4)+'" text-anchor="middle" style="font-size:12px">ESP32 DOIT</text>');
+  for(let r=1;r<=15;r++){
+    const nt=e.tl[15-r],nb=e.bl[15-r],ut=e.use['T'+nt],ub=e.use['B'+nb],x=g.rx(r);
+    o.push('<circle cx="'+x+'" cy="'+yT+'" r="'+(ut?4:2.6)+'" fill="'+(ut?K[ut]:'#e9c46a')+'"/><circle cx="'+x+'" cy="'+yB+'" r="'+(ub?4:2.6)+'" fill="'+(ub?K[ub]:'#e9c46a')+'"/>');
+    o.push('<text class="tw" transform="translate('+(x+3.2)+' '+(yT+9)+') rotate(90)" style="font-size:8.5px'+(ut?'':';opacity:.5')+'">'+nt+'</text>');
+    o.push('<text class="tw" transform="translate('+(x+3.2)+' '+(yB-9)+') rotate(-90)" style="font-size:8.5px'+(ub?'':';opacity:.5')+'">'+nb+'</text>');
+  }
+}
+
+function board(el,cfg){
+  if(!el)return;
+  const g=geo(cfg.top),o=[],R=ROWS;
+  const W=X0+R*P+60,H=g.yJm+cfg.bottom;
+  o.push('<rect class="bb" x="'+(X0-26)+'" y="'+(g.yAm-13)+'" width="'+((R+1)*P+36)+'" height="'+(g.yJm-g.yAm+26)+'" rx="9"/>');
+  o.push('<rect class="ch" x="'+(X0-26)+'" y="'+(g.cA+4*P+5)+'" width="'+((R+1)*P+36)+'" height="'+(2*P-10)+'"/>');
+  [['A-',-7,'var(--railb)'],['A+',7,'var(--pwr)'],['J+',-7,'var(--pwr)'],['J-',7,'var(--railb)']].forEach(function(s){
+    const y=g.rail[s[0]]+s[1];
+    o.push('<line x1="'+(X0-16)+'" y1="'+y+'" x2="'+(g.rx(R)+10)+'" y2="'+y+'" stroke="'+s[2]+'" stroke-width="1.6"/>');
+    o.push('<text class="tb" x="'+(g.rx(R)+20)+'" y="'+(g.rail[s[0]]+4)+'">'+NM[s[0]]+'</text>');
+  });
+  for(let r=1;r<=R;r++){
+    const x=g.rx(r);
+    ['A-','A+','J+','J-'].forEach(function(k){o.push('<rect class="h" x="'+(x-2)+'" y="'+(g.rail[k]-2)+'" width="4" height="4"/>')});
+    for(let i=0;i<10;i++){o.push('<rect class="h" x="'+(x-2)+'" y="'+(g.cy(COLS[i])-2)+'" width="4" height="4"/>')}
+    o.push('<text class="tm" x="'+x+'" y="'+(g.yNt+5)+'" text-anchor="middle">'+r+'</text><text class="tm" x="'+x+'" y="'+(g.yNb+4)+'" text-anchor="middle">'+r+'</text>');
+  }
+  for(let i=0;i<10;i++){o.push('<text class="tm" x="'+(X0-14)+'" y="'+(g.cy(COLS[i])+3.5)+'" text-anchor="middle">'+COLS[i]+'</text>')}
+  esp(o,g,cfg.esp);
+  cfg.parts.forEach(function(q){part(o,g,q)});
+  cfg.jumps.forEach(function(j){jump(o,g.pt(j[0]),g.pt(j[1]),j[2])});
+  const down=cfg.side==='bot';
+  cfg.sig.forEach(function(s,i){
+    const lv=down?g.yJm+18+i*9:g.yAm-18-i*9;
+    route(o,g.pt(s[0]),g.pt(s[1]),lv,s[2],i+1);
+  });
+  const ly=down?g.yAm-22:g.yJm+28;
+  cfg.labels.forEach(function(l){o.push('<text class="tb" x="'+g.rx(l[0])+'" y="'+ly+'" text-anchor="middle">'+l[1]+'</text>')});
+  o.push('<text class="tm" x="'+(g.rx(R)+4)+'" y="'+ly+'" text-anchor="end">baris 51–63 kosong</text>');
+  el.setAttribute('viewBox','0 0 '+W+' '+H);
+  el.innerHTML=o.join('');
+}
+
+function pinout(el,use){
+  if(!el)return;
+  const o=[],bx=250,bw=140,y0=92,dy=22;
+  o.push('<rect x="'+bx+'" y="20" width="'+bw+'" height="'+(y0+14*dy+52-20)+'" rx="8" fill="#1f2430" stroke="#11141b"/>');
+  o.push('<rect x="'+(bx+30)+'" y="28" width="80" height="44" rx="3" fill="#b9bec9"/><text class="tw" x="'+(bx+70)+'" y="54" text-anchor="middle" style="fill:#1f2430">ESP-WROOM-32</text>');
+  o.push('<rect x="'+(bx+52)+'" y="'+(y0+14*dy+30)+'" width="36" height="22" rx="3" fill="#9aa1ad"/><text class="tw" x="'+(bx+70)+'" y="'+(y0+14*dy+45)+'" text-anchor="middle" style="fill:#1f2430">USB</text>');
+  function side(list,left){
+    list.forEach(function(n,i){
+      const y=y0+i*dy,px=left?bx+12:bx+bw-12,u=use[(left?'L':'R')+n];
+      o.push('<circle cx="'+px+'" cy="'+y+'" r="5.5" fill="'+(u?K[u.k]:'#555b68')+'" stroke="#d8dce4" stroke-width="1"/>');
+      o.push('<text class="tw" x="'+(left?px+10:px-10)+'" y="'+(y+3.5)+'" text-anchor="'+(left?'start':'end')+'" style="font-size:10.5px'+(u?'':';opacity:.55')+'">'+n+'</text>');
+      if(u){
+        const x2=left?bx-14:bx+bw+14;
+        o.push('<line x1="'+(left?bx:bx+bw)+'" y1="'+y+'" x2="'+x2+'" y2="'+y+'" stroke="'+K[u.k]+'" stroke-width="2.4"/>');
+        o.push('<text class="t" x="'+(left?x2-6:x2+6)+'" y="'+(y+4)+'" text-anchor="'+(left?'end':'start')+'">'+u.t+'</text>');
+      }
+    });
+  }
+  side(LEFT,true);side(RIGHT,false);
+  el.setAttribute('viewBox','0 0 640 '+(y0+14*dy+64));
+  el.innerHTML=o.join('');
+}
+
+const AUD={top:52,bottom:104,side:'bot',
+  esp:{top:'a',bot:'i',tl:LEFT,bl:RIGHT,use:{B3V3:'pwr',BGND:'gnd',BD23:'in',BD22:'i2c',BD21:'i2c',BD19:'out',BD18:'out',BTX2:'out',BRX2:'out',BD4:'in'}},
+  parts:[{t:'btn',r:18},{t:'upr',col:'c',rows:[23,24,25,26]},
+    {t:'res',a:'f29',b:'d29'},{t:'led',a:'c29',b:'c30',c:'#2fb34a'},
+    {t:'res',a:'f33',b:'d33'},{t:'led',a:'c33',b:'c34',c:'#f5c518'},
+    {t:'res',a:'f37',b:'d37'},{t:'led',a:'c37',b:'c38',c:'#e5383b'},
+    {t:'bz',a:'f41',b:'e41'},{t:'btn',r:45}],
+  jumps:[['j1','J+:1','pwr'],['j2','J-:2','gnd'],['J+:16','A+:16','pwr'],['J-:17','A-:17','gnd'],
+    ['a18','A-:18','gnd'],['a23','A+:23','pwr'],['a24','A-:24','gnd'],['a30','A-:30','gnd'],['a34','A-:34','gnd'],
+    ['a38','A-:38','gnd'],['a41','A-:41','gnd'],['a45','A-:45','gnd']],
+  sig:[['j15','j20','in'],['j14','e25','i2c'],['j11','e26','i2c'],['j10','j29','out'],['j9','j33','out'],['j7','j37','out'],['j6','j41','out'],['j5','j47','in']],
+  labels:[[8,'ESP32 #1'],[19,'MODE'],[24.5,'OLED'],[29.5,'hijau'],[33.5,'kuning'],[37.5,'merah'],[41,'buzzer'],[46,'START']]};
+
+const TGT={top:84,bottom:44,side:'top',
+  esp:{top:'b',bot:'j',tl:LEFT,bl:RIGHT,use:{TGND:'gnd',TD13:'pwr',TD34:'in',TD35:'in',TD32:'in',TD25:'out',TD26:'out',TVIN:'warn'}},
+  parts:[{t:'sw',a:'c18',b:'c20'},{t:'res',a:'e19',b:'g19',c:'r10k'},
+    {t:'ldr',a:'e24',b:'f24'},{t:'res',a:'c24',b:'c27',c:'r10k'},
+    {t:'upr',col:'b',rows:[31,32,33]},
+    {t:'res',a:'e37',b:'g37'},{t:'led',a:'h37',b:'h38',c:'#e5383b'},
+    {t:'res',a:'e42',b:'g42'},{t:'led',a:'h42',b:'h43',c:'#2fb34a'}],
+  jumps:[['a2','A-:2','gnd'],['a3','A+:3','pwr'],['A+:16','J+:16','pwr'],['A-:17','J-:17','gnd'],
+    ['e18','J-:18','gnd'],['j19','J+:19','pwr'],['j24','J+:24','pwr'],['e27','J-:27','gnd'],
+    ['e31','J+:31','pwr'],['e32','J-:32','gnd'],['j38','J-:38','gnd'],['j43','J-:43','gnd']],
+  sig:[['a12','a19','in'],['a11','a24','in'],['a10','a33','in'],['a8','a37','out'],['a7','a42','out']],
+  labels:[[8,'ESP32 #2'],[19,'saklar'],[25,'LDR'],[32,'SW-420'],[37.5,'merah'],[42.5,'hijau']]};
+
+const USE1={RD23:{t:'j15 · MODE',k:'in'},RD22:{t:'j14 · OLED SCL',k:'i2c'},RD21:{t:'j11 · OLED SDA',k:'i2c'},RD19:{t:'j10 · LED hijau',k:'out'},
+  RD18:{t:'j9 · LED kuning',k:'out'},RTX2:{t:'j7 · LED merah',k:'out'},RRX2:{t:'j6 · buzzer',k:'out'},RD4:{t:'j5 · START',k:'in'},
+  RGND:{t:'j2 · rail J−',k:'gnd'},R3V3:{t:'j1 · rail J+',k:'pwr'},LVIN:{t:'5V, jangan dipakai',k:'warn'}};
+const USE2={LD34:{t:'a12 · saklar',k:'in'},LD35:{t:'a11 · LDR',k:'in'},LD32:{t:'a10 · SW-420 DO',k:'in'},LD25:{t:'a8 · LED merah',k:'out'},
+  LD26:{t:'a7 · LED hijau',k:'out'},LD13:{t:'a3 · 3,3V sensor',k:'pwr'},LGND:{t:'a2 · rail A−',k:'gnd'},LVIN:{t:'a1 · 5V, kosongkan',k:'warn'}};
+
+board(document.getElementById('bb1'),AUD);
+board(document.getElementById('bb2'),TGT);
+pinout(document.getElementById('pin1'),USE1);
+pinout(document.getElementById('pin2'),USE2);
+
+document.querySelectorAll('.steps input').forEach(function(cb){
+  const key='wiring16v2:'+cb.id;
+  try{cb.checked=localStorage.getItem(key)==='1'}catch(e){}
+  cb.addEventListener('change',function(){try{localStorage.setItem(key,cb.checked?'1':'0')}catch(e){}});
+});
+}
+</script>
+</body>
+</html>
