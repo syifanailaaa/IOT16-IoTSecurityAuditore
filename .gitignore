@@ -7,6 +7,13 @@
 .vscode/launch.json
 .vscode/ipch/
 
+# Editor folders & .gitignore bawaan PlatformIO per-folder (jangan commit)
+**/.vscode/
+/auditor/.gitignore
+/target/.gitignore
+/hardware_test/auditor/.gitignore
+/hardware_test/target/.gitignore
+
 # Arduino IDE build
 build/
 *.bin

@@ -1,19 +1,16 @@
-// =====================================================================
-//  TargetHwTest.ino — Tes rangkaian ESP32 #2 (SmartNode) SEBELUM firmware utama
-//  Kelompok 16 — IoT Security Auditore
-//
-//  Saat boot: LED Merah lalu Hijau menyala bergantian (cek LED).
-//  Lalu tiap 300 ms Serial Monitor (115200) menampilkan:
-//   - Saklar mode (GPIO34): RENTAN (LOW) -> LED merah | AMAN (HIGH) -> LED hijau
-//   - LDR (GPIO35): nilai ADC 0-4095 (tutup LDR dengan jari -> nilai turun)
-//   - GPIO13 = sumber 3,3V sensor (baris kiri board tidak punya pin 3V3)
-//   - SW-420 (GPIO32): ketuk modul -> "GETAR!" dan kedua LED berkedip
-// =====================================================================
+// TargetHwTest.ino Tes rangkaian ESP32 #2 (SmartNode) SEBELUM firmware utama
+// Kelompok 16 IoT Security Auditore
+// Saat boot LED Merah lalu Hijau menyala bergantian (cek LED).
+// Lalu tiap 300 ms Serial Monitor (115200) menampilkan
+// - Saklar mode (GPIO34) RENTAN (LOW) -> LED merah | AMAN (HIGH) -> LED hijau
+// - LDR (GPIO35) nilai ADC 0-4095 (tutup LDR dengan jari -> nilai turun)
+// - GPIO13 = sumber 3,3V sensor (baris kiri board tidak punya pin 3V3)
+// - SW-420 (GPIO32) ketuk modul -> "GETAR!" dan kedua LED berkedip
 #include <Arduino.h>
 
 #define PIN_MODE_SWITCH 34
 #define PIN_LDR         35
-#define PIN_SENSOR_PWR  13   // OUTPUT HIGH = sumber 3,3V sensor (rail +)
+#define PIN_SENSOR_PWR  13 // OUTPUT HIGH = sumber 3,3V sensor (rail +)
 #define PIN_SW420       32
 #define PIN_LED_RED     25
 #define PIN_LED_GREEN   26
@@ -26,10 +23,10 @@ void setup() {
   delay(300);
   Serial.println(F("\n=== Tes Hardware ESP32 #2 (SmartNode) ==="));
 
-  pinMode(PIN_SENSOR_PWR, OUTPUT);   // nyalakan rail + sensor dulu
+  pinMode(PIN_SENSOR_PWR, OUTPUT); // nyalakan rail + sensor dulu
   digitalWrite(PIN_SENSOR_PWR, HIGH);
   delay(20);
-  pinMode(PIN_MODE_SWITCH, INPUT);   // pull-up 10k eksternal wajib
+  pinMode(PIN_MODE_SWITCH, INPUT); // pull-up 10k eksternal wajib
   pinMode(PIN_SW420, INPUT);
   pinMode(PIN_LED_RED, OUTPUT);
   pinMode(PIN_LED_GREEN, OUTPUT);
