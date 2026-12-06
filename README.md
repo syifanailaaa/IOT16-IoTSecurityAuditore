@@ -190,9 +190,8 @@ berurutan untuk beberapa perangkat sekaligus.
 ---
 
 ## 5. References
-1. OWASP Foundation, "OWASP Internet of Things Top 10," 2018.
-2. Espressif Systems, "ESP32 Technical Reference Manual," 2023.
-3. FreeRTOS, "The FreeRTOS Reference Manual," Amazon Web Services, 2022.
-4. Modul Praktikum Internet of Things 2026, Departemen Teknik Elektro, Universitas Indonesia.
-5. Bluetooth SIG, "Bluetooth Core Specification," 2021.
-6. R. A. Light, "Mosquitto: server and client implementation of the MQTT protocol," *JOSS*, 2017.
+1. Digilab, "Modul Praktikum Internet of Things," Departemen Teknik Elektro, Universitas Indonesia 2026.
+2. Basil Alawi S.Taher, "OWASP Top 10 Internet of Things 2018," SANS Internet Storm Center, 2018. https://isc.sans.edu/diary/24468 (accessed Dec. 06, 2026).
+3. "Espressif Documentation," Espressif.com, 2025. https://documentation.espressif.com/esp32_technical_reference_manual_en.pdf (accessed Dec. 06, 2026).
+4. "The FreeRTOS™ Reference Manual." Accessed: Dec. 06, 2026. [Online]. Available: https://www.freertos.org/media/2018/FreeRTOS_Reference_Manual_V10.0.0.pdf
+5. "Bluetooth Core Specification," Bluetooth.com, 2025. https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/index-en.html (accessed Dec. 06, 2026).
