@@ -7,7 +7,7 @@ Sistem audit keamanan IoT portabel berbasis **dua ESP32 + FreeRTOS**. ESP32 #1
 kategori OWASP IoT Top 10**, menghitung **Security Score (0–100)**, menampilkannya lewat
 **OLED + LED + Buzzer**, dan melaporkannya ke **Node-RED SOC Dashboard** via **MQTT** dua arah.
 
-> **Catatan etika:** alat ini murni untuk **audit defensif & edukasi**. Pemindaian aktif hanya boleh menyentuh perangkat yang ada di *whitelist* (persetujuan/*consent* operator, disimpan di NVS). Secara default isinya hanya **testbed kelompok sendiri (ESP32 #2)**, bukan jaringan kampus atau perangkat pihak lain. Lihat [`docs/ETIKA.md`](docs/ETIKA.md).
+> **Catatan etika:** alat ini murni untuk **audit defensif & edukasi**. Pemindaian aktif hanya boleh menyentuh perangkat yang ada di *whitelist* (persetujuan/*consent* operator, disimpan di NVS). Secara default isinya hanya **testbed kelompok sendiri (ESP32 #2)**, bukan jaringan kampus atau perangkat pihak lain.
 
 ---
 
@@ -42,7 +42,7 @@ dari **dua perangkat**:
 
 Auditor juga bisa melakukan **Discovery pasif** (Wi-Fi, BLE, mDNS) untuk menemukan perangkat lain
 di sekitar. Perangkat temuan baru boleh diaudit aktif setelah operator menekan **Izinkan** di
-dashboard (*whitelist consent*). Detail: [`docs/MULTI_TARGET.md`](docs/MULTI_TARGET.md).
+dashboard (*whitelist consent*).
 
 ### Acceptance Criteria
 1. Auditor mendeteksi 6 kategori OWASP (I1, I2, I3, I6, I7, I9) pada target dan menghitung skor 0–100.
@@ -122,7 +122,7 @@ auditor/        ESP32 #1 Auditor (PlatformIO; sketch di auditor/IoTSecurityAudit
 target/         ESP32 #2 SmartNode (PlatformIO; sketch di target/SmartNodeTarget/)
 hardware_test/  sketch smoke test komponen tiap board (OLED, LED, tombol, sensor)
 nodered/        flows.json Dashboard 2.0 + konfigurasi Mosquitto (cadangan)
-docs/           TEST_HARDWARE (setup, upload & uji), WIRING, OLED_UI, MULTI_TARGET, ETIKA
+docs/           TEST_HARDWARE (setup, upload & uji), WIRING, OLED_UI
 ```
 
 ### Cara Build & Upload
@@ -165,7 +165,8 @@ sepenuhnya online; hal ini mendorong penambahan *reachability guard*. Waktu audi
 
 ### Uji FreeRTOS, Memori & Daya
 - ISR tombol START tetap responsif saat *network scan* (audit langsung dibatalkan).
-- `xScanTimeoutTimer` (15 dtk) mencegah *hang* saat target mati di tengah audit.
+- `xScanTimeoutTimer` membatasi tiap fase (jaringan 40 dtk, BLE 20 dtk) agar Auditor tidak *hang*;
+  bila ada kategori yang belum sempat diuji, hasil berlabel `TIDAK LENGKAP`, bukan SECURE.
 - *Free heap* dipantau tiap siklus (`[SYS] ... Heap=`); light sleep setelah 60 dtk idle.
 
 Skenario lengkap, ekspektasi, dan troubleshooting: [`docs/TEST_HARDWARE.md`](docs/TEST_HARDWARE.md).

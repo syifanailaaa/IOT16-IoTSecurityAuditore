@@ -160,12 +160,23 @@ static bool mqttReconnect() {
 void taskMqttClient(void* pv) {
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setBufferSize(512);
+  // PubSubClient menunggu CONNACK dengan busy-loop tanpa yield. Default 15 s
+  // membuat IDLE0 kelaparan lalu task watchdog reset saat broker lambat.
+  mqtt.setSocketTimeout(3);
+  mqtt.setKeepAlive(30);
   uint32_t lastTry = 0, lastSensor = 0, lastState = 0;
 
   for (;;) {
     uint32_t now = millis();
     if (WiFi.status() != WL_CONNECTED) {
-      if (now - lastTry > 5000) { lastTry = now; WiFi.reconnect(); }
+      // jeda 15 s, reconnect terlalu rapat membuat hotspot HP menolak autentikasi
+      if (now - lastTry > 15000) {
+        lastTry = now;
+        Serial.printf("[WIFI] Putus (kode %u = %s), menyambung ulang...\n", s_wifiReason,
+                      wifiReasonText(s_wifiReason));
+        WiFi.disconnect();
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+      }
     } else if (!mqtt.connected()) {
       if (now - lastTry > 5000) { lastTry = now; mqttReconnect(); }
     } else {

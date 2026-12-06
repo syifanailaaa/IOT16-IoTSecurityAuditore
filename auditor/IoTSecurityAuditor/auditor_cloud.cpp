@@ -172,21 +172,40 @@ static bool reconnect() {
 void taskCloudPublisher(void* pv) {
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setBufferSize(1024);
+  mqtt.setSocketTimeout(MQTT_SOCKET_TIMEOUT_S); // cegah task watchdog saat broker lambat
+  mqtt.setKeepAlive(30);
   mqtt.setCallback(onMessage);
   uint32_t lastTry = 0, lastStatus = 0;
   Phase_t lastPhase = PH_IDLE;
   uint8_t lastWlCount = 255;
+  uint8_t pendingTries = 0;
+  uint32_t lastReportTry = 0;
 
+  uint32_t lastWifiTry = millis();
   for (;;) {
-    if (WiFi.status() == WL_CONNECTED) {
+    if (WiFi.status() != WL_CONNECTED) {
+      // misalnya setelah light sleep, sambung ulang dengan jeda agar hotspot tidak menolak
+      if (millis() - lastWifiTry > 15000) {
+        lastWifiTry = millis();
+        Serial.println(F("[WIFI] Putus, menyambung ulang ke hotspot..."));
+        WiFi.disconnect();
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+      }
+    } else {
       if (!mqtt.connected()) {
         if (millis() - lastTry > 4000) { lastTry = millis(); reconnect(); }
       } else {
         mqtt.loop();
         // kirim laporan tepat ketika audit selesai
         Phase_t p = g_phase;
-        if ((p == PH_DONE || p == PH_TIMEOUT) && lastPhase != p) cloudPublishReport();
+        if ((p == PH_DONE || p == PH_TIMEOUT) && lastPhase != p) { pendingTries = 3; lastReportTry = 0; }
         lastPhase = p;
+        // laporan yang gagal terkirim dicoba ulang (maks 3x, jeda 2 detik)
+        if (pendingTries && millis() - lastReportTry > 2000) {
+          lastReportTry = millis();
+          cloudPublishReport();
+          pendingTries = g_reportSent ? 0 : pendingTries - 1;
+        }
         // hasil Discovery siap -> publish daftar perangkat
         if (g_discoveryReady) { g_discoveryReady = false; publishDiscovery(); }
         // whitelist berubah -> publish daftar izin terbaru

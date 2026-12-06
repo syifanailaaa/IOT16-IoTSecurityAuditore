@@ -241,7 +241,7 @@ Tombol lain Node-RED: **BLE Audit Only** (uji I6/I7 saja), **Mute Buzzer**, **Re
 
 ## 7. Fitur tambahan yang bisa ditunjukkan
 - **Batal audit:** tekan START saat audit berjalan → OLED `AUDIT DIBATALKAN`.
-- **Timeout:** matikan target saat audit → `xScanTimeoutTimer` 15 dtk → OLED `SCAN TIMEOUT` → hasil parsial, Auditor tidak hang.
+- **Timeout:** matikan target saat audit → `xScanTimeoutTimer` (fase jaringan 40 dtk, BLE 20 dtk) → OLED `SCAN TIMEOUT` → hasil berlabel `TIDAK LENGKAP`, Auditor tidak hang.
 - **Reachability guard:** matikan target sebelum audit → `AUDIT TIDAK LENGKAP`, label `TAK TERJANGKAU`, tidak dinilai SECURE.
 - **Hemat daya:** diamkan 60 dtk → OLED `MODE HEMAT DAYA`, panel mati (light sleep). Tekan START untuk bangun.
 - **Detail temuan:** di layar hasil, tekan MODE (B2) untuk melihat detail tiap FAIL per halaman.
@@ -252,7 +252,7 @@ Tombol lain Node-RED: **BLE Audit Only** (uji I6/I7 saja), **Mute Buzzer**, **Re
 | :-- | :-- | :-- | :-- |
 | Responsivitas ISR | Tekan START saat scan berjalan | Audit langsung dibatalkan (< 50 ms) | |
 | Anti memory-leak | Catat `Heap=` di log `[SYS]` sebelum & sesudah 10 audit | Selisih stabil (tidak terus turun) | |
-| Anti-hang (timeout) | Matikan ESP32 #2 saat audit | Timeout 15 dtk, Auditor tidak hang | |
+| Anti-hang (timeout) | Matikan ESP32 #2 saat audit | Timeout per fase, hasil `TIDAK LENGKAP`, Auditor tidak hang | |
 | Stack high-water | `uxTaskGetStackHighWaterMark` tiap task | Sisa > 0 | |
 
 > Auditor mencetak heap secara berkala (`[SYS] Fase=... Heap=...`). Catat untuk tabel.
@@ -282,7 +282,8 @@ Auditor masuk Light Sleep setelah 60 dtk idle (`[PWR] Idle 60s -> LIGHT SLEEP`) 
 | Mode Rentan tapi banyak PASS / `AUDIT TIDAK LENGKAP` | Target masih reboot setelah saklar digeser | Tunggu target online & announce masuk, lalu audit ulang (lihat catatan §5) |
 | Tamper terpicu terus | Ambang pulsa terlalu rendah | Naikkan `TAMPER_PULSE_MIN` di `target_config.h`; putar pot SW-420 sampai LED modul mati saat diam |
 | Tamper tak pernah terpicu | Ambang terlalu tinggi / pot terlalu kebal | Turunkan `TAMPER_PULSE_MIN`; guncang lebih lama (bukan ketukan tunggal) |
-| Deploy Node-RED: *Trend Skor not properly configured* | Kolom X-Axis Limit kosong | Buka node Trend Skor → isi *last* (mis. 30 minutes), Y = `msg.payload`, Series = `msg.topic` → Done → Deploy |
+| Dashboard Node-RED kosong | Flow lama (properti Dashboard 2.0 belum lengkap) | Hapus flow lama, impor ulang `nodered/flows.json` terbaru → Deploy → buka `/dashboard/audit` |
+| Task watchdog `CPU 0: Cloud` / `MqttCli` | Broker lambat, PubSubClient menunggu CONNACK tanpa jeda | Sudah dibatasi `setSocketTimeout(3)`; upload firmware terbaru |
 | Upload gagal | Partisi/port salah | Board ESP32 Dev Module, Huge APP; tahan BOOT saat upload bila perlu |
 | Compile `PubSubClient` tak ketemu (Arduino) | Library belum terpasang | Install via Library Manager atau pakai PlatformIO |
 

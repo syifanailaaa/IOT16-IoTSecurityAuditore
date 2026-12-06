@@ -4,7 +4,7 @@
 
 void ioInit(); // pin tombol + attach ISR + buat timer
 void taskButtonHandler(void* pv); // proses tombol Mode/Mute (Start lewat semaphore)
-void startScanTimeout(); // mulai xScanTimeoutTimer (one-shot 15s)
+void startScanTimeout(uint32_t ms); // mulai xScanTimeoutTimer (one-shot) untuk satu fase
 void stopScanTimeout();
 void kickIdleTimer(); // reset xIdleSleepTimer (one-shot 60s)
 void enterLightSleep(); // Modul 8 light sleep + wakeup tombol Start

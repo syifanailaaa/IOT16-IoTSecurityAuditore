@@ -84,9 +84,12 @@ static const Credential AUDIT_CREDS[] = {
 #define PENALTY_I9   15 // Insecure Default Settings (High)
 
 // Timeout & timer
-#define CONNECT_TIMEOUT_MS   1200 // timeout TCP connect per port
+#define CONNECT_TIMEOUT_MS   1500 // timeout TCP connect per port (hotspot HP lebih lambat)
 #define HTTP_TIMEOUT_MS      2500
-#define SCAN_TIMEOUT_MS      15000 // xScanTimeoutTimer (one-shot)
+#define NET_PHASE_TIMEOUT_MS 40000 // batas fase jaringan (xScanTimeoutTimer one-shot)
+#define BLE_PHASE_TIMEOUT_MS 20000 // batas fase BLE
+#define SCAN_TIMEOUT_MS      NET_PHASE_TIMEOUT_MS
+#define MQTT_SOCKET_TIMEOUT_S 3 // PubSubClient menunggu CONNACK tanpa yield, jaga < watchdog 5 s
 #define IDLE_SLEEP_MS        60000 // xIdleSleepTimer -> light sleep
 #define BLE_SCAN_SECONDS     5
 #define LONGPRESS_MS         1000 // tekan lama tombol Mode = Mute

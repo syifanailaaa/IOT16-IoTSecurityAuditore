@@ -37,7 +37,7 @@ static void IRAM_ATTR btnStartIsr() {
 // Callback Software Timer
 static void scanTimeoutCb(TimerHandle_t) {
   g_scanTimedOut = true; // dibaca koordinator
-  Serial.println(F("[TIMER] Scan timeout 15s — target mungkin mati/tak merespons"));
+  Serial.println(F("[TIMER] Batas waktu fase habis — target lambat/tak merespons"));
 }
 static void idleSleepCb(TimerHandle_t) {
   g_sleepRequested = true; // diproses taskButtonHandler
@@ -54,9 +54,11 @@ void ioInit() {
   kickIdleTimer();
 }
 
-void startScanTimeout() {
-  g_scanTimedOut = false;
-  if (xScanTimeoutTimer) xTimerReset(xScanTimeoutTimer, 0);
+void startScanTimeout(uint32_t ms) {
+  g_scanTimedOut = g_cancelRequested; // pembatalan tombol tetap berlaku
+  if (xScanTimeoutTimer) {
+    xTimerChangePeriod(xScanTimeoutTimer, pdMS_TO_TICKS(ms), 0); // sekaligus start ulang
+  }
 }
 void stopScanTimeout() {
   if (xScanTimeoutTimer) xTimerStop(xScanTimeoutTimer, 0);

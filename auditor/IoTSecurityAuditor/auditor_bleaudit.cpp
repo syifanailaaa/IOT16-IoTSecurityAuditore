@@ -103,9 +103,15 @@ void auditBle() {
     pushFinding(OWASP_I6_PRIVACY_ISSUE, SEV_PASS, 0, "Random MAC, tanpa data pribadi");
   }
 
-  // I7 coba READ characteristic tanpa pairing
-  BLEClient* client = BLEDevice::createClient();
-  client->setClientCallbacks(new NoopClientCb());
+  // I7 coba READ characteristic tanpa pairing.
+  // Client dibuat sekali lalu dipakai ulang, sebelumnya tiap audit membuat
+  // client baru tanpa dihapus sehingga heap terus turun hingga crash.
+  static BLEClient* client = nullptr;
+  static NoopClientCb clientCb;
+  if (!client) {
+    client = BLEDevice::createClient();
+    client->setClientCallbacks(&clientCb);
+  }
   bool openRead = false, protectedOk = false;
 
   if (client->connect(&dev)) {
@@ -119,6 +125,7 @@ void auditBle() {
       }
     }
     client->disconnect();
+    for (int i = 0; i < 20 && client->isConnected(); i++) vTaskDelay(pdMS_TO_TICKS(50));
   } else {
     protectedOk = true; // koneksi butuh pairing/aman
   }

@@ -65,25 +65,53 @@ void taskBLEAudit(void* pv) {
 // Tanpa ini, target yang sedang reboot (habis pindah saklar) tak terjangkau
 // lalu tiap kategori dinilai PASS -> skor 100 SECURE palsu. TCP connect ke IP
 // target (port 80 dilayani di kedua mode) jadi penanda station sudah online.
+// Hotspot HP kadang menjatuhkan SYN pertama, jadi dicoba 3 putaran.
 static bool targetNetReachable() {
   if (g_targetIp[0] == '\0' || strcmp(g_targetIp, "0.0.0.0") == 0) return false;
-  for (size_t i = 0; i < AUDIT_PORTS_COUNT; i++) {
-    WiFiClient c;
-    if (c.connect(g_targetIp, AUDIT_PORTS[i], CONNECT_TIMEOUT_MS)) { c.stop(); return true; }
-    vTaskDelay(pdMS_TO_TICKS(20));
+  for (int round = 0; round < 3 && !g_cancelRequested; round++) {
+    for (size_t i = 0; i < AUDIT_PORTS_COUNT; i++) {
+      WiFiClient c;
+      if (c.connect(g_targetIp, AUDIT_PORTS[i], CONNECT_TIMEOUT_MS)) { c.stop(); return true; }
+      vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    vTaskDelay(pdMS_TO_TICKS(500));
   }
   return false;
 }
 
-// Jalankan satu fase pekerja resume task lalu tunggu notifikasi / timeout
-static bool runWorker(TaskHandle_t worker) {
-  // ambil mutex radio agar hanya satu pengguna 2.4 GHz
-  if (xSemaphoreTake(xRadioMutex, pdMS_TO_TICKS(SCAN_TIMEOUT_MS + 2000)) != pdTRUE) return false;
+// Jalankan satu fase pekerja dengan batas waktu fase sendiri.
+// Mutex radio baru dilepas setelah pekerja benar-benar selesai, agar fase
+// berikutnya atau audit baru tidak memakai radio bersamaan dengan pekerja lama.
+static bool runWorker(TaskHandle_t worker, uint32_t phaseMs) {
+  if (xSemaphoreTake(xRadioMutex, pdMS_TO_TICKS(phaseMs + 2000)) != pdTRUE) return false;
+  ulTaskNotifyTake(pdTRUE, 0); // buang notifikasi sisa putaran lalu
+  startScanTimeout(phaseMs);
   vTaskResume(worker);
-  // tunggu pekerja memberi notifikasi (atau timeout sebagai pengaman)
-  uint32_t got = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(SCAN_TIMEOUT_MS + 3000));
+  uint32_t got = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(phaseMs + 3000));
+  if (!got) {
+    g_scanTimedOut = true; // minta pekerja berhenti di pemeriksaan berikutnya
+    got = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20000));
+  }
+  stopScanTimeout();
   xSemaphoreGive(xRadioMutex);
-  return got > 0;
+  return got > 0 && !g_scanTimedOut;
+}
+
+// Kategori yang wajib terisi agar hasil boleh disebut lengkap
+static bool reportComplete(AuditMode_t mode) {
+  static const OwaspCode_t full[] = { OWASP_I1_WEAK_PASS, OWASP_I2_INSECURE_PORT, OWASP_I3_INSECURE_API,
+                                      OWASP_I6_PRIVACY_ISSUE, OWASP_I7_INSECURE_XFER, OWASP_I9_INSECURE_DEF };
+  static const OwaspCode_t ble[] = { OWASP_I6_PRIVACY_ISSUE, OWASP_I7_INSECURE_XFER };
+  const OwaspCode_t* list = (mode == MODE_FULL) ? full : ble;
+  size_t n = (mode == MODE_FULL) ? 6 : 2;
+  AuditReport_t r; reportSnapshot(r);
+  for (size_t i = 0; i < n; i++) {
+    if (!r.cat[list[i]].tested) {
+      Serial.printf("[COORD] Kategori %s belum sempat diuji\n", owaspName(list[i]));
+      return false;
+    }
+  }
+  return true;
 }
 
 // Koordinator (Core 1)
@@ -120,23 +148,22 @@ void taskAuditCoordinator(void* pv) {
     g_netUnreachable = false;
     g_reportSent = false;
     reportReset();
-    startScanTimeout();
+    AuditMode_t mode = g_mode; // dikunci agar tombol MODE saat audit tidak mengubah penilaian
+    g_phase = (mode == MODE_FULL) ? PH_WIFI : PH_BLE; // tombol START kini membatalkan
 
-    if (g_mode == MODE_FULL) {
+    if (mode == MODE_FULL) {
       if (!targetNetReachable()) {
         g_netUnreachable = true;
         Serial.println(F("[COORD] Target tak terjangkau di jaringan, fase WiFi/HTTP/MQTT dilewati"));
-      } else if (!runWorker(hWiFiAudit)) {
+      } else if (!runWorker(hWiFiAudit, NET_PHASE_TIMEOUT_MS)) {
         Serial.println(F("[COORD] Fase jaringan timeout/terlewati"));
       }
     }
-    // Fase BLE selalu dijalankan (FULL maupun BLE-ONLY)
-    if (!g_scanTimedOut) {
-      if (!runWorker(hBleAudit))
+    // Fase BLE punya batas waktu sendiri, tetap jalan walau fase jaringan timeout
+    if (!g_cancelRequested) {
+      if (!runWorker(hBleAudit, BLE_PHASE_TIMEOUT_MS))
         Serial.println(F("[COORD] Fase BLE timeout/terlewati"));
     }
-
-    stopScanTimeout();
     if (g_cancelRequested) { // dibatalkan tombol START
       drainQueue();
       g_phase = PH_IDLE;
@@ -161,8 +188,16 @@ void taskAuditCoordinator(void* pv) {
       g_phase = PH_TIMEOUT;
       Serial.printf("===== AUDIT TIDAK LENGKAP: target offline, hanya BLE diuji (%ums) =====\n",
                     (unsigned)(millis() - t0));
+    } else if (!reportComplete(mode)) {
+      // Ada kategori yang belum diuji, skor belum sah untuk disebut SECURE
+      xSemaphoreTake(xReportMutex, portMAX_DELAY);
+      g_report.risk = "TIDAK LENGKAP";
+      xSemaphoreGive(xReportMutex);
+      g_phase = PH_TIMEOUT;
+      Serial.printf("===== AUDIT TIDAK LENGKAP: skor sementara %d/100 (%ums), ulangi audit =====\n",
+                    score, (unsigned)(millis() - t0));
     } else {
-      g_phase = g_scanTimedOut ? PH_TIMEOUT : PH_DONE;
+      g_phase = PH_DONE;
       Serial.printf("===== AUDIT SELESAI: Skor %d/100 (%s) dalam %ums =====\n",
                     score, riskLabel(score), (unsigned)(millis() - t0));
       buzzerPattern(score); // pola bunyi sesuai risiko (LED diatur task UI)

@@ -84,7 +84,12 @@ void auditOpenPorts() {
   for (size_t i = 0; i < AUDIT_PORTS_COUNT; i++) {
     uint16_t port = AUDIT_PORTS[i];
     WiFiClient c;
-    if (c.connect(g_targetIp, port, CONNECT_TIMEOUT_MS)) {
+    bool open = c.connect(g_targetIp, port, CONNECT_TIMEOUT_MS);
+    if (!open) { // satu kali coba ulang, paket SYN bisa hilang di hotspot HP
+      vTaskDelay(pdMS_TO_TICKS(100));
+      open = c.connect(g_targetIp, port, CONNECT_TIMEOUT_MS);
+    }
+    if (open) {
       openCount++;
       if (port == 23 || port == 8080) riskyCount++; // Telnet / debug = tidak perlu & tidak aman
       char tmp[8];
@@ -228,13 +233,16 @@ void auditMqttPlaintext() {
   mqc.setServer(MQTT_HOST, MQTT_PORT);
   mqc.setCallback(onMqttMsg);
   mqc.setBufferSize(512);
+  mqc.setSocketTimeout(MQTT_SOCKET_TIMEOUT_S);
 
   mqttGotMsg = false; mqttPlaintext = false;
   String cid = "iot16-auditor-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   bool conn = strlen(MQTT_USER) ? mqc.connect(cid.c_str(), MQTT_USER, MQTT_PASS)
                                 : mqc.connect(cid.c_str());
   if (!conn) {
-    pushFinding(OWASP_I7_INSECURE_XFER, SEV_PASS, 0, "Broker MQTT tak terjangkau");
+    // Broker tak terjangkau bukan bukti aman, jadi tidak dinilai PASS.
+    // I7 tetap dinilai dari uji GATT pada fase BLE.
+    Serial.println(F("   [I7] SKIP | Broker MQTT tak terjangkau, uji MQTT dilewati"));
     return;
   }
   mqc.subscribe(TOPIC_TGT_SENSOR);

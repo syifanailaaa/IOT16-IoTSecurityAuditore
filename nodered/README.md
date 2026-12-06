@@ -46,8 +46,14 @@ Laporan berlabel `risk_level = "TAK TERJANGKAU"` berarti target offline saat aud
 6. **Status** — fase auditor & status target.
 7. **Discovery & Daftar Izin Audit** — tombol Scan Perangkat, tabel hasil, tombol Izinkan/Cabut.
 
-> Bila Deploy memperingatkan *Trend Skor not properly configured*: buka node Trend Skor →
-> isi X-Axis Limit *last* (mis. 30 minutes), Series `msg.topic`, Y `msg.payload` → Done → Deploy.
+> Bila sebelumnya sudah mengimpor flow versi lama, **hapus dulu** tab lama beserta node konfigurasi
+> dashboard-nya (menu ☰ → Configuration nodes), lalu impor ulang `flows.json` dan Deploy.
+> Laporan berlabel `TIDAK LENGKAP` / `TAK TERJANGKAU` tidak diplot ke grafik Trend.
+>
+> Bila dashboard menampilkan *"We currently do not support multiple ui-base nodes"*, Node-RED
+> sudah punya `ui-base` dari flow lain (mis. flow Modul 9). Buka ☰ → Configuration nodes →
+> hapus `ui-base` "Auditore SOC", lalu set field *UI* pada page "Security Audit" ke `ui-base`
+> yang tersisa → Deploy.
 
 ## Tips Demo
 - Jalankan audit saat target **Mode Rentan** → skor rendah (CRITICAL), lalu geser
