@@ -80,6 +80,16 @@ dashboard (*whitelist consent*).
 Wiring tiap ESP32: [`docs/WIRING.md`](docs/WIRING.md) (versi visual [`docs/wiring.html`](docs/wiring.html)).
 Rancangan layar OLED: [`docs/OLED_UI.md`](docs/OLED_UI.md).
 
+### Foto Rangkaian
+Atas: ESP32 #2 SmartNode (saklar mode, LDR, SW-420, LED merah/hijau). Bawah: ESP32 #1 Auditor
+(tombol START & MODE, OLED, LED hijau/kuning/merah, buzzer).
+
+| Rangkaian kedua ESP32 | Saat audit berjalan |
+| :-: | :-: |
+| ![Rangkaian SmartNode (atas) dan Auditor (bawah)](docs/img/rangkaian.jpg) | ![Auditor menjalankan audit fase BLE, target Mode Aman](docs/img/rangkaian_menyala.jpg) |
+
+Foto kanan: target pada Mode Aman (LED hijau), OLED Auditor menampilkan `AUDIT BERJALAN... Step 3/3: BLE`.
+
 ### Alur Audit (Auditor)
 1. **Trigger**: tombol START (ISR → semaphore) atau perintah `START_FULL_AUDIT` dari Node-RED.
 2. **Reachability guard**: koordinator mencoba TCP connect ke IP target. Bila target offline
@@ -122,7 +132,7 @@ auditor/        ESP32 #1 Auditor (PlatformIO; sketch di auditor/IoTSecurityAudit
 target/         ESP32 #2 SmartNode (PlatformIO; sketch di target/SmartNodeTarget/)
 hardware_test/  sketch smoke test komponen tiap board (OLED, LED, tombol, sensor)
 nodered/        flows.json Dashboard 2.0 + konfigurasi Mosquitto (cadangan)
-docs/           TEST_HARDWARE (setup, upload & uji), WIRING, OLED_UI
+docs/           TEST_HARDWARE (setup, upload & uji), WIRING, OLED_UI, img/ (foto rangkaian)
 ```
 
 ### Cara Build & Upload
