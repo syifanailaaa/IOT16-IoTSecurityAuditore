@@ -78,4 +78,7 @@
 // Interval
 #define SENSOR_PUBLISH_MS   3000
 #define STATE_PUBLISH_MS    10000
-#define TAMPER_LOCK_MS      30000
+#define TAMPER_LOCK_MS      10000
+#define TAMPER_WINDOW_MS    250  // jendela hitung pulsa SW-420
+#define TAMPER_PULSE_MIN    20   // minimal pulsa per jendela agar dianggap tamper, naikkan bila masih sensitif
+#define TAMPER_REARM_MS     3000 // jeda minimal sebelum tamper bisa memicu lagi

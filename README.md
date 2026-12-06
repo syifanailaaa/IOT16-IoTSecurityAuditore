@@ -7,7 +7,7 @@ Sistem audit keamanan IoT portabel berbasis **dua ESP32 + FreeRTOS**. ESP32 #1
 kategori OWASP IoT Top 10**, menghitung **Security Score (0–100)**, menampilkannya lewat
 **OLED + LED + Buzzer**, dan melaporkannya ke **Node-RED SOC Dashboard** via **MQTT** dua arah.
 
-> **Catatan etika:** alat ini murni untuk **audit defensif & edukasi**. Semua pemindaian aktif dibatasi *whitelist* di firmware sehingga **hanya menyentuh perangkat testbed kelompok sendiri (ESP32 #2)**, bukan jaringan kampus atau perangkat pihak lain.
+> **Catatan etika:** alat ini murni untuk **audit defensif & edukasi**. Pemindaian aktif hanya boleh menyentuh perangkat yang ada di *whitelist* (persetujuan/*consent* operator, disimpan di NVS). Secara default isinya hanya **testbed kelompok sendiri (ESP32 #2)**, bukan jaringan kampus atau perangkat pihak lain. Lihat [`docs/ETIKA.md`](docs/ETIKA.md).
 
 ---
 
@@ -40,12 +40,18 @@ dari **dua perangkat**:
 - **ESP32 #2 — SmartNode Testbed:** simulasi perangkat IoT dengan saklar fisik untuk berpindah
   **Mode Rentan ↔ Mode Aman**, sebagai sasaran uji yang sah.
 
+Auditor juga bisa melakukan **Discovery pasif** (Wi-Fi, BLE, mDNS) untuk menemukan perangkat lain
+di sekitar. Perangkat temuan baru boleh diaudit aktif setelah operator menekan **Izinkan** di
+dashboard (*whitelist consent*). Detail: [`docs/MULTI_TARGET.md`](docs/MULTI_TARGET.md).
+
 ### Acceptance Criteria
 1. Auditor mendeteksi 6 kategori OWASP (I1, I2, I3, I6, I7, I9) pada target dan menghitung skor 0–100.
 2. Mode Rentan → skor CRITICAL; Mode Aman → skor SECURE; partial hardening terdeteksi akurat
    tanpa *false positive*.
-3. Hasil tampil di OLED/LED/Buzzer **dan** Node-RED Dashboard; kendali jarak jauh berfungsi.
-4. Berjalan di atas FreeRTOS dual-core tanpa *hang*, *deadlock*, atau *memory leak*.
+3. Target yang sedang offline tidak boleh dinilai SECURE (*reachability guard*).
+4. Hasil tampil di OLED/LED/Buzzer **dan** Node-RED Dashboard; kendali jarak jauh berfungsi.
+5. Berjalan di atas FreeRTOS dual-core tanpa *hang*, *deadlock*, atau *memory leak*.
+6. Audit aktif hanya ke perangkat di whitelist (etika & *consent*).
 
 ### Pemetaan OWASP IoT Top 10
 | Kode | Kategori | Cakupan | Penalti |
@@ -56,7 +62,7 @@ dari **dua perangkat**:
 | I6 | Insufficient Privacy Protection | Aktif | −10 |
 | I7 | Insecure Data Transfer & Storage | Aktif | −20 |
 | I9 | Insecure Default Settings | Aktif | −15 |
-| I10 | Lack of Physical Hardening | Opsional (SW-420) | status |
+| I10 | Lack of Physical Hardening | Opsional (SW-420, sisi target) | tidak dinilai |
 | I4, I5, I8 | — | *Out of scope* | — |
 
 `Security Score = max(0, 100 − Σ penalti)` → **80–100** SECURE · **50–79** WARNING · **0–49** CRITICAL.
@@ -71,7 +77,31 @@ dari **dua perangkat**:
   saklar Rentan/Aman                                   FreeRTOS dual-core            gauge, matrix,
   LDR + SW-420                                          OLED+LED+Buzzer              remediation, remote
 ```
-Diagram & detail lengkap: lihat [`../SecAudit-ESP.md`](../SecAudit-ESP.md) (dokumen rancangan).
+Wiring tiap ESP32: [`docs/WIRING.md`](docs/WIRING.md) (versi visual [`docs/wiring.html`](docs/wiring.html)).
+Rancangan layar OLED: [`docs/OLED_UI.md`](docs/OLED_UI.md).
+
+### Alur Audit (Auditor)
+1. **Trigger**: tombol START (ISR → semaphore) atau perintah `START_FULL_AUDIT` dari Node-RED.
+2. **Reachability guard**: koordinator mencoba TCP connect ke IP target. Bila target offline
+   (mis. baru reboot setelah saklar digeser), fase Wi-Fi/HTTP/MQTT dilewati dan laporan
+   berlabel `TAK TERJANGKAU`, bukan skor SECURE palsu.
+3. **Fase jaringan** (task `NetAud`, Core 0): I9 scan SSID → I2 TCP port probe → I1 kredensial
+   default + I3 endpoint API → I7 MQTT plaintext.
+4. **Fase BLE** (task `BleAud`, Core 0): I6 alamat/nama BLE → I7 GATT tanpa pairing.
+   Fase Wi-Fi dan BLE bergantian memakai radio lewat `xRadioMutex`.
+5. **Scoring** (Core 1): temuan dari `xFindingQueue` → `Score = max(0, 100 − Σ penalti)`.
+6. **Output**: OLED + LED + buzzer, laporan JSON ke MQTT `iot16/auditore/report` → Node-RED.
+7. **Idle 60 dtk** → light sleep, bangun lewat tombol START.
+
+### Fitur Target (SmartNode)
+- Saklar fisik Rentan/Aman (debounce, restart dengan flag di RTC memory), LED indikator.
+- Mode Rentan: SoftAP OPEN `SmartNode_Default`, login `admin:admin`, `/config` bocor, Telnet & port
+  debug terbuka, BLE Public MAC + nama pemilik, GATT tanpa pairing, MQTT plaintext.
+- Mode Aman: WPA2 `SN-Kel16-Lab`, kredensial kuat + lockout, API wajib token + rate-limit,
+  port tak perlu ditutup, BLE random address + passkey, sensor MQTT dienkripsi AES-128.
+- **Tamper I10** (Mode Aman): ISR SW-420 menghitung pulsa; tamper baru dianggap terjadi bila
+  ≥ `TAMPER_PULSE_MIN` pulsa dalam 250 ms (ketukan tunggal diabaikan). HTTP & BLE dikunci
+  `TAMPER_LOCK_MS` (10 dtk) dan alert dikirim ke `iot16/smartnode/alert`.
 
 ### Pemetaan Modul Praktikum (9 modul)
 | Modul | Penerapan |
@@ -88,47 +118,57 @@ Diagram & detail lengkap: lihat [`../SecAudit-ESP.md`](../SecAudit-ESP.md) (doku
 
 ### Struktur Repositori
 ```
-auditor/     ESP32 #1 (PlatformIO; sketch di auditor/IoTSecurityAuditor/)
-target/      ESP32 #2 (PlatformIO; sketch di target/SmartNodeTarget/)
-nodered/     flows.json + konfigurasi Mosquitto
-docs/        wiring, skenario pengujian, panduan commit
+auditor/        ESP32 #1 Auditor (PlatformIO; sketch di auditor/IoTSecurityAuditor/)
+target/         ESP32 #2 SmartNode (PlatformIO; sketch di target/SmartNodeTarget/)
+hardware_test/  sketch smoke test komponen tiap board (OLED, LED, tombol, sensor)
+nodered/        flows.json Dashboard 2.0 + konfigurasi Mosquitto (cadangan)
+docs/           TEST_HARDWARE (setup, upload & uji), WIRING, OLED_UI, MULTI_TARGET, ETIKA
 ```
 
 ### Cara Build & Upload
-Dua cara (pilih salah satu); keduanya memakai core **arduino-esp32 2.0.17** dan partisi
-**Huge APP (3MB No OTA)**. Langkah rinci: [`docs/SETUP.md`](docs/SETUP.md).
+Core **arduino-esp32 2.0.17**, partisi **Huge APP (3MB No OTA)**. Langkah rinci, smoke test,
+dan skenario uji: [`docs/TEST_HARDWARE.md`](docs/TEST_HARDWARE.md).
 
-- **PlatformIO:** buka folder `auditor/` (atau `target/`) → Build → Upload.
 - **Arduino IDE:** buka `auditor/IoTSecurityAuditor/IoTSecurityAuditor.ino`
-  (atau `target/SmartNodeTarget/SmartNodeTarget.ino`) → pilih board *DOIT ESP32 DEVKIT V1*,
-  Partition Scheme *Huge APP* → Upload.
+  (atau `target/SmartNodeTarget/SmartNodeTarget.ino`) → Board *ESP32 Dev Module*,
+  Partition Scheme *Huge APP* → Upload. Library: Adafruit SSD1306, Adafruit GFX, PubSubClient, ArduinoJson.
+- **PlatformIO:** buka folder `auditor/` (atau `target/`) → Build → Upload.
 
-Sebelum upload, isi Wi-Fi & MQTT di `auditor/IoTSecurityAuditor/auditor_config.h` dan
-`target/SmartNodeTarget/target_config.h`.
+Sebelum upload, isi Wi-Fi hotspot di `auditor/IoTSecurityAuditor/auditor_config.h` dan
+`target/SmartNodeTarget/target_config.h` (jangan di-commit). Broker default
+**HiveMQ publik** `broker.hivemq.com:1883`; Node-RED: [`nodered/README.md`](nodered/README.md).
 
 ---
 
 ## 3. Testing and Evaluation
 
 ### Skenario Fungsional
-1. **Target Mode Rentan** → jalankan audit (tombol fisik / tombol Node-RED) → ke-6 celah
-   terdeteksi, skor `0–20` (CRITICAL), LED merah berkedip, buzzer 3× cepat, laporan tampil
-   di OLED & Dashboard.
-2. **Target Mode Aman** (geser saklar) → audit ulang → celah tertutup, skor `90–100` (SECURE),
-   LED hijau, Dashboard menampilkan PASS.
-3. **Partial Hardening** (mis. `HARDEN WIFI` lewat Serial target, BLE tetap terbuka) → hanya
-   `I6/I7` yang FAIL, tanpa *false positive* pada kategori lain.
+1. **Target Mode Rentan** → tunggu target online, jalankan audit (tombol fisik / Node-RED) →
+   celah terdeteksi, skor CRITICAL, LED merah, buzzer 3×, laporan tampil di OLED & Dashboard.
+2. **Target Mode Aman** (geser saklar, tunggu target online lagi) → audit ulang → celah
+   tertutup, skor SECURE, LED hijau.
+3. **Partial Hardening** (mis. `HARDEN WIFI` + `HARDEN AUTH` lewat Serial target) → hanya
+   kategori yang masih terbuka yang FAIL, tanpa *false positive*.
+4. **Target offline** → *reachability guard* melaporkan `TAK TERJANGKAU`, bukan SECURE.
+5. **Tamper I10** → guncang target Mode Aman → layanan dikunci, alert MQTT terkirim.
 
-### Uji FreeRTOS & Memori
-- *Response time* ISR tombol saat sedang *network scan*.
-- *Free heap* sebelum vs sesudah 10 siklus audit (bukti tanpa *memory leak*).
-- Matikan ESP32 #2 di tengah audit → `xScanTimeoutTimer` mencegah *hang/deadlock*.
+### Hasil Uji (6 Desember 2026, broker HiveMQ)
+| Kondisi | Temuan FAIL | Skor |
+| :-- | :-- | :-- |
+| Mode Rentan | I1 (`admin:admin` diterima), I3 (`/config` bocor), I6 (Public MAC), I7 (MQTT plaintext), I9 (AP OPEN + SSID default) | **15/100 CRITICAL** |
+| Mode Rentan (run lain) | I2 (port 23, 80, 8080), I6, I7, I9 | 40/100 CRITICAL |
+| Mode Aman | tidak ada | **100/100 SECURE** |
 
-### Uji Daya (Modul 8)
-Bandingkan perilaku **Active Scanning** vs **Idle Light Sleep**. *(Tanpa USB tester, konsumsi
-arus memakai estimasi datasheet; lihat `docs/PENGUJIAN.md`.)*
+Selisih skor antar-run Mode Rentan berasal dari kategori yang terlewat saat target belum
+sepenuhnya online; hal ini mendorong penambahan *reachability guard*. Waktu audit penuh
+±20–28 detik (Wi-Fi + BLE).
 
-Detail lengkap & tabel hasil: [`docs/PENGUJIAN.md`](docs/PENGUJIAN.md).
+### Uji FreeRTOS, Memori & Daya
+- ISR tombol START tetap responsif saat *network scan* (audit langsung dibatalkan).
+- `xScanTimeoutTimer` (15 dtk) mencegah *hang* saat target mati di tengah audit.
+- *Free heap* dipantau tiap siklus (`[SYS] ... Heap=`); light sleep setelah 60 dtk idle.
+
+Skenario lengkap, ekspektasi, dan troubleshooting: [`docs/TEST_HARDWARE.md`](docs/TEST_HARDWARE.md).
 
 ---
 
@@ -140,6 +180,12 @@ secara paralel dan aman, lalu diubah menjadi *Security Score* yang mudah dipaham
 Mode Rentan vs Mode Aman memperlihatkan secara konkret pentingnya *hardening* perangkat IoT:
 kredensial kuat, penutupan layanan tak perlu, enkripsi data, proteksi privasi BLE, dan konfigurasi
 default yang aman.
+
+Pengujian juga menunjukkan bahwa alat audit harus bisa membedakan "aman" dengan "tidak
+terjangkau". Karena itu ditambahkan *reachability guard* agar target yang offline tidak
+dinilai SECURE. Pengembangan berikutnya: perbaikan tampilan grafik Trend di dashboard,
+optimasi memori heap Auditor saat MQTT dan BLE aktif bersamaan, serta audit multi-target
+berurutan untuk beberapa perangkat sekaligus.
 
 ---
 

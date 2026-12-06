@@ -21,7 +21,7 @@ stateDiagram-v2
     [*] --> STANDBY : boot
     STANDBY --> SCANNING : B1 / perintah Node-RED
     SCANNING --> SUMMARY : audit selesai
-    SCANNING --> TIMEOUT : xScanTimeoutTimer 15 dtk
+    SCANNING --> TIMEOUT : xScanTimeoutTimer 15 dtk / target offline (reachability guard)
     SCANNING --> CANCELLED : B1 ditekan saat audit
     CANCELLED --> STANDBY : otomatis 1,5 dtk
     TIMEOUT --> SUMMARY : otomatis 4 dtk / B2 (hasil parsial)

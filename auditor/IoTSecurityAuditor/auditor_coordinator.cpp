@@ -61,6 +61,20 @@ void taskBLEAudit(void* pv) {
   }
 }
 
+// Guard reachability cek station target benar online sebelum fase jaringan.
+// Tanpa ini, target yang sedang reboot (habis pindah saklar) tak terjangkau
+// lalu tiap kategori dinilai PASS -> skor 100 SECURE palsu. TCP connect ke IP
+// target (port 80 dilayani di kedua mode) jadi penanda station sudah online.
+static bool targetNetReachable() {
+  if (g_targetIp[0] == '\0' || strcmp(g_targetIp, "0.0.0.0") == 0) return false;
+  for (size_t i = 0; i < AUDIT_PORTS_COUNT; i++) {
+    WiFiClient c;
+    if (c.connect(g_targetIp, AUDIT_PORTS[i], CONNECT_TIMEOUT_MS)) { c.stop(); return true; }
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+  return false;
+}
+
 // Jalankan satu fase pekerja resume task lalu tunggu notifikasi / timeout
 static bool runWorker(TaskHandle_t worker) {
   // ambil mutex radio agar hanya satu pengguna 2.4 GHz
@@ -103,13 +117,18 @@ void taskAuditCoordinator(void* pv) {
                   g_mode == MODE_FULL ? "FULL" : "BLE-ONLY");
     uint32_t t0 = millis();
     g_cancelRequested = false;
+    g_netUnreachable = false;
     g_reportSent = false;
     reportReset();
     startScanTimeout();
 
     if (g_mode == MODE_FULL) {
-      if (!runWorker(hWiFiAudit))
+      if (!targetNetReachable()) {
+        g_netUnreachable = true;
+        Serial.println(F("[COORD] Target tak terjangkau di jaringan, fase WiFi/HTTP/MQTT dilewati"));
+      } else if (!runWorker(hWiFiAudit)) {
         Serial.println(F("[COORD] Fase jaringan timeout/terlewati"));
+      }
     }
     // Fase BLE selalu dijalankan (FULL maupun BLE-ONLY)
     if (!g_scanTimedOut) {
@@ -134,11 +153,20 @@ void taskAuditCoordinator(void* pv) {
     xSemaphoreGive(xReportMutex);
     uint8_t score = reportComputeScore();
 
-    g_phase = g_scanTimedOut ? PH_TIMEOUT : PH_DONE;
-    Serial.printf("===== AUDIT SELESAI: Skor %d/100 (%s) dalam %ums =====\n",
-                  score, riskLabel(score), (unsigned)(millis() - t0));
-
-    buzzerPattern(score); // pola bunyi sesuai risiko (LED diatur task UI)
+    if (g_netUnreachable) {
+      // Jaringan tak diuji, jangan laporkan sebagai SECURE
+      xSemaphoreTake(xReportMutex, portMAX_DELAY);
+      g_report.risk = "TAK TERJANGKAU";
+      xSemaphoreGive(xReportMutex);
+      g_phase = PH_TIMEOUT;
+      Serial.printf("===== AUDIT TIDAK LENGKAP: target offline, hanya BLE diuji (%ums) =====\n",
+                    (unsigned)(millis() - t0));
+    } else {
+      g_phase = g_scanTimedOut ? PH_TIMEOUT : PH_DONE;
+      Serial.printf("===== AUDIT SELESAI: Skor %d/100 (%s) dalam %ums =====\n",
+                    score, riskLabel(score), (unsigned)(millis() - t0));
+      buzzerPattern(score); // pola bunyi sesuai risiko (LED diatur task UI)
+    }
     // Laporan dikirim taskCloudPublisher saat fase DONE/TIMEOUT terdeteksi, supaya
     // client MQTT hanya dipakai dari satu task (PubSubClient tidak thread-safe).
     kickIdleTimer();

@@ -37,6 +37,7 @@ volatile bool      g_muted = false;
 volatile bool      g_scanRequested = false;
 volatile bool      g_scanTimedOut = false;
 volatile bool      g_cancelRequested = false;
+volatile bool      g_netUnreachable = false;
 volatile bool      g_reportSent = false;
 volatile bool      g_discoverRequested = false;
 volatile bool      g_discoveryReady = false;

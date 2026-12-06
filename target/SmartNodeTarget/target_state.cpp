@@ -18,7 +18,6 @@ volatile bool     g_virtualLamp = false;
 char g_apiToken[33] = {0};
 SemaphoreHandle_t xStateMutex = nullptr;
 
-static SemaphoreHandle_t xTamperSem = nullptr; // ISR SW-420 -> taskSensor
 extern volatile bool g_tamperEventPending; // diproses task MQTT (kirim alert)
 
 struct FlagName { const char* name; uint32_t bit; };
@@ -142,16 +141,14 @@ void taskModeMonitor(void* pv) {
 }
 
 // ISR & Task sensor
-static void IRAM_ATTR sw420Isr() {
-  BaseType_t woken = pdFALSE;
-  xSemaphoreGiveFromISR(xTamperSem, &woken);
-  if (woken) portYIELD_FROM_ISR();
-}
+// ISR hanya menghitung pulsa; keputusan tamper diambil task berdasar jumlah
+// pulsa per jendela, jadi 1 sentuhan tunggal tidak langsung memicu lock.
+static volatile uint16_t s_sw420Pulses = 0;
+static void IRAM_ATTR sw420Isr() { s_sw420Pulses++; }
 
 uint8_t lightPercent() { return (uint8_t)((uint32_t)g_ldrRaw * 100 / 4095); }
 
 void taskSensor(void* pv) {
-  xTamperSem = xSemaphoreCreateBinary();
   if (isHardened(HF_TAMPER)) {
     attachInterrupt(digitalPinToInterrupt(PIN_SW420), sw420Isr, SW420_ACTIVE_HIGH ? RISING : FALLING);
     Serial.println(F("[I10] Deteksi tamper SW-420 AKTIF"));
@@ -160,16 +157,24 @@ void taskSensor(void* pv) {
   }
 
   uint32_t lastTamper = 0;
+  uint32_t winStart = millis();
   for (;;) {
     g_ldrRaw = analogRead(PIN_LDR);
-    if (xSemaphoreTake(xTamperSem, pdMS_TO_TICKS(100)) == pdTRUE) {
-      if (millis() - lastTamper > 2000) { // abaikan getaran beruntun < 2 detik
+
+    // evaluasi jumlah pulsa tiap TAMPER_WINDOW_MS, butuh getaran berkelanjutan
+    if (millis() - winStart >= TAMPER_WINDOW_MS) {
+      uint16_t pulses = s_sw420Pulses;
+      s_sw420Pulses = 0;
+      winStart = millis();
+      if (pulses >= TAMPER_PULSE_MIN && millis() - lastTamper > TAMPER_REARM_MS) {
         lastTamper = millis();
         g_tamperLockUntil = millis() + TAMPER_LOCK_MS;
         g_tamperEventPending = true;
-        Serial.println(F("[I10] TAMPER TERDETEKSI! Layanan HTTP/BLE dikunci 30 detik"));
+        Serial.printf("[I10] TAMPER TERDETEKSI (%u pulsa)! Layanan HTTP/BLE dikunci %u detik\n",
+                      pulses, (unsigned)(TAMPER_LOCK_MS / 1000));
       }
     }
     stateUpdateLeds();
+    vTaskDelay(pdMS_TO_TICKS(20));
   }
 }

@@ -30,7 +30,12 @@ atau buka `http://localhost:1880/dashboard/audit`.
 | ESP32#1 → NR | `iot16/auditore/report` | Laporan audit (skor + findings) |
 | ESP32#1 → NR | `iot16/auditore/status` | Fase, mode, mute |
 | ESP32#2 → NR | `iot16/smartnode/state`  | Mode & status target |
-| NR → ESP32#1 | `iot16/auditore/command`| `START_FULL_AUDIT` / `START_BLE_ONLY` / `MUTE_BUZZER` / `RESET_STATUS` |
+| ESP32#1 → NR | `iot16/auditore/discovery` | Daftar perangkat hasil Discovery pasif |
+| ESP32#1 → NR | `iot16/auditore/whitelist` | Daftar IP yang diizinkan diaudit |
+| NR → ESP32#1 | `iot16/auditore/command`| `START_FULL_AUDIT` / `START_BLE_ONLY` / `MUTE_BUZZER` / `RESET_STATUS` / `DISCOVER` / `ADD_TARGET` / `REMOVE_TARGET` / `CLEAR_TARGETS` |
+
+Laporan berlabel `risk_level = "TAK TERJANGKAU"` berarti target offline saat audit
+(*reachability guard*), bukan hasil aman.
 
 ## Isi Dashboard
 1. **Remote Control** — 4 tombol perintah ke Auditor.
@@ -39,6 +44,10 @@ atau buka `http://localhost:1880/dashboard/audit`.
 4. **Remediation** — tabel temuan FAIL + rekomendasi perbaikan.
 5. **Trend** — grafik skor (Before vs After Hardening).
 6. **Status** — fase auditor & status target.
+7. **Discovery & Daftar Izin Audit** — tombol Scan Perangkat, tabel hasil, tombol Izinkan/Cabut.
+
+> Bila Deploy memperingatkan *Trend Skor not properly configured*: buka node Trend Skor →
+> isi X-Axis Limit *last* (mis. 30 minutes), Series `msg.topic`, Y `msg.payload` → Done → Deploy.
 
 ## Tips Demo
 - Jalankan audit saat target **Mode Rentan** → skor rendah (CRITICAL), lalu geser

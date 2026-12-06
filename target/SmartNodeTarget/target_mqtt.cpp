@@ -174,7 +174,11 @@ void taskMqttClient(void* pv) {
       if (now - lastState >= STATE_PUBLISH_MS)   { lastState = now; publishState(); }
       if (g_tamperEventPending) {
         g_tamperEventPending = false;
-        mqtt.publish(TOPIC_ALERT, "{\"event\":\"TAMPER\",\"detail\":\"Getaran terdeteksi, layanan dikunci 30 detik\"}");
+        char alert[96];
+        snprintf(alert, sizeof(alert),
+                 "{\"event\":\"TAMPER\",\"detail\":\"Getaran terdeteksi, layanan dikunci %u detik\"}",
+                 (unsigned)(TAMPER_LOCK_MS / 1000));
+        mqtt.publish(TOPIC_ALERT, alert);
         publishState();
       }
     }

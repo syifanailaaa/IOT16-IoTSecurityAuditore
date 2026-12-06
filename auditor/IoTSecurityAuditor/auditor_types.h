@@ -67,6 +67,7 @@ extern volatile bool      g_muted;
 extern volatile bool      g_scanRequested;
 extern volatile bool      g_scanTimedOut;
 extern volatile bool      g_cancelRequested; // tombol START ditekan saat audit = batal
+extern volatile bool      g_netUnreachable; // target offline saat audit, hasil jaringan tak valid
 extern volatile bool      g_reportSent; // laporan audit terakhir sudah terkirim MQTT
 extern volatile bool      g_discoverRequested; // minta pemindaian pasif (Discovery)
 extern volatile bool      g_discoveryReady; // hasil Discovery siap dipublish ke Node-RED
