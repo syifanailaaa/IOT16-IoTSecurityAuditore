@@ -247,11 +247,11 @@ void auditMqttPlaintext() {
   }
   mqc.subscribe(TOPIC_TGT_SENSOR);
   uint32_t t0 = millis();
-  while (millis() - t0 < 5000 && !mqttGotMsg) { mqc.loop(); vTaskDelay(pdMS_TO_TICKS(20)); }
+  while (millis() - t0 < MQTT_SNIFF_MS && !mqttGotMsg) { mqc.loop(); vTaskDelay(pdMS_TO_TICKS(20)); }
   mqc.disconnect();
 
   if (!mqttGotMsg)
-    pushFinding(OWASP_I7_INSECURE_XFER, SEV_PASS, 0, "MQTT: tak ada data sensor terbaca");
+    Serial.println(F("   [I7] SKIP | MQTT: tak ada data sensor terbaca, uji MQTT dilewati"));
   else if (mqttPlaintext)
     pushFinding(OWASP_I7_INSECURE_XFER, SEV_CRITICAL, PENALTY_I7, "MQTT sensor plaintext terbaca");
   else

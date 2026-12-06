@@ -9,6 +9,7 @@
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
 #include <BLEClient.h>
+#include <BLESecurity.h>
 #include "auditor_bleaudit.h"
 #include "auditor_config.h"
 #include "auditor_whitelist.h"
@@ -38,6 +39,81 @@ class NoopClientCb : public BLEClientCallbacks {
   void onConnect(BLEClient*) override {}
   void onDisconnect(BLEClient*) override {}
 };
+
+// Auditor menolak pairing. Tanpa ini Bluedroid otomatis memulai pairing saat
+// target membalas "butuh enkripsi", lalu menunggu passkey yang tak pernah ada
+// sehingga readValue() macet dan task BLE tidak pernah selesai.
+class RejectPairing : public BLESecurityCallbacks {
+  uint32_t onPassKeyRequest() override { return 0; }
+  void onPassKeyNotify(uint32_t) override {}
+  bool onSecurityRequest() override { return false; }
+  bool onConfirmPIN(uint32_t) override { return false; }
+  void onAuthenticationComplete(esp_ble_auth_cmpl_t) override {}
+};
+
+typedef enum { GATT_NONE = 0, GATT_OPEN, GATT_PROTECTED, GATT_UNKNOWN } GattResult_t;
+
+// Tahap probe untuk menilai arti macet. Macet saat membaca berarti target
+// menahan data sampai pairing (aman). Macet saat connect/discovery berarti
+// koneksi bermasalah, jadi kategori tidak dinilai.
+enum { STG_CONNECT = 1, STG_DISCOVER, STG_READ, STG_DONE };
+
+static BLEClient* s_client = nullptr;
+static NoopClientCb s_clientCb;
+static RejectPairing s_rejectPairing;
+static BLEAdvertisedDevice s_probeDev;
+static volatile uint8_t s_stage = STG_DONE;
+static volatile GattResult_t s_probeResult = GATT_NONE;
+static TaskHandle_t s_probeWaiter = nullptr;
+
+static void gattProbeTask(void*) {
+  GattResult_t r = GATT_UNKNOWN;
+  s_stage = STG_CONNECT;
+  if (s_client->connect(&s_probeDev)) {
+    s_stage = STG_DISCOVER;
+    BLERemoteService* svc = s_client->getService(BLEUUID(TARGET_BLE_SERVICE));
+    if (svc) {
+      BLERemoteCharacteristic* ch = svc->getCharacteristic(BLEUUID("6b1f1601-1616-4c16-9a16-16a0d17a0000"));
+      if (ch && ch->canRead()) {
+        s_stage = STG_READ;
+        std::string val = ch->readValue(); // hanya berisi data jika GATT terbuka
+        r = val.length() > 0 ? GATT_OPEN : GATT_PROTECTED;
+      }
+    }
+    s_client->disconnect();
+  } // gagal connect = tidak bisa dinilai (bisa karena radio), tetap GATT_UNKNOWN
+  s_probeResult = r;
+  s_stage = STG_DONE;
+  xTaskNotifyGive(s_probeWaiter);
+  vTaskDelete(NULL);
+}
+
+// Jalankan probe GATT maks GATT_PROBE_MS. Bila macet, disconnect() melepas
+// semua semaphore library BLE sehingga task pembantu bisa selesai.
+static GattResult_t runGattProbe() {
+  if (s_stage != STG_DONE) return GATT_UNKNOWN; // probe lama masih menggantung
+  if (!s_client) {
+    BLEDevice::setSecurityCallbacks(&s_rejectPairing);
+    s_client = BLEDevice::createClient(); // dibuat sekali, dipakai ulang (hemat heap)
+    s_client->setClientCallbacks(&s_clientCb);
+  }
+  s_probeResult = GATT_NONE;
+  s_probeWaiter = xTaskGetCurrentTaskHandle();
+  ulTaskNotifyTake(pdTRUE, 0);
+  s_stage = STG_CONNECT;
+  if (xTaskCreatePinnedToCore(gattProbeTask, "GattProbe", 4096, nullptr, 2, nullptr, 0) != pdPASS) {
+    s_stage = STG_DONE;
+    return GATT_UNKNOWN;
+  }
+  if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(GATT_PROBE_MS))) return s_probeResult;
+
+  uint8_t stuckAt = s_stage;
+  Serial.printf("[BLE] Probe GATT macet di tahap %u, memutus koneksi\n", stuckAt);
+  s_client->disconnect();
+  ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(4000));
+  if (stuckAt == STG_READ) return GATT_PROTECTED; // data ditahan sampai pairing
+  return GATT_UNKNOWN;
+}
 
 // Scan BLE PASIF untuk Discovery hanya membaca iklan (nama, RSSI), tidak
 // menghubungkan atau membaca GATT. Dipakai saat perintah DISCOVER.
@@ -103,37 +179,15 @@ void auditBle() {
     pushFinding(OWASP_I6_PRIVACY_ISSUE, SEV_PASS, 0, "Random MAC, tanpa data pribadi");
   }
 
-  // I7 coba READ characteristic tanpa pairing.
-  // Client dibuat sekali lalu dipakai ulang, sebelumnya tiap audit membuat
-  // client baru tanpa dihapus sehingga heap terus turun hingga crash.
-  static BLEClient* client = nullptr;
-  static NoopClientCb clientCb;
-  if (!client) {
-    client = BLEDevice::createClient();
-    client->setClientCallbacks(&clientCb);
-  }
-  bool openRead = false, protectedOk = false;
-
-  if (client->connect(&dev)) {
-    BLERemoteService* svc = client->getService(BLEUUID(TARGET_BLE_SERVICE));
-    if (svc) {
-      BLERemoteCharacteristic* ch = svc->getCharacteristic(BLEUUID("6b1f1601-1616-4c16-9a16-16a0d17a0000"));
-      if (ch && ch->canRead()) {
-        std::string val = ch->readValue(); // tanpa pairing sukses hanya jika GATT terbuka
-        if (val.length() > 0) openRead = true;
-        else protectedOk = true; // kosong = ditolak krn butuh enkripsi
-      }
-    }
-    client->disconnect();
-    for (int i = 0; i < 20 && client->isConnected(); i++) vTaskDelay(pdMS_TO_TICKS(50));
-  } else {
-    protectedOk = true; // koneksi butuh pairing/aman
-  }
-
-  if (openRead)
+  // I7 coba READ characteristic tanpa pairing, lewat task pembantu berbatas waktu
+  s_probeDev = dev;
+  GattResult_t g = runGattProbe();
+  if (g == GATT_OPEN)
     pushFinding(OWASP_I7_INSECURE_XFER, SEV_CRITICAL, PENALTY_I7, "GATT BLE bisa dibaca tanpa pairing");
-  else
+  else if (g == GATT_PROTECTED)
     pushFinding(OWASP_I7_INSECURE_XFER, SEV_PASS, 0, "GATT BLE butuh pairing terenkripsi");
+  else
+    Serial.println(F("   [I7] SKIP | GATT target tak merespons, uji BLE dilewati"));
 
   scan->clearResults();
 }
